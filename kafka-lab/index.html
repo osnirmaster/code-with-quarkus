@@ -43,7 +43,7 @@ h1{font:700 clamp(34px,5vw,50px)/1.05 "Inter Tight",Inter,sans-serif;letter-spac
 .tbtn:hover{background:color-mix(in srgb,var(--bg) 12%,var(--ink))}
 .tbtn.on{background:var(--red);border-color:var(--red);color:#fff}
 .spd{display:flex;border:1px solid color-mix(in srgb,var(--bg) 40%,var(--ink));border-radius:8px;overflow:hidden}
-.spd button{min-height:44px;min-width:48px;border:0;background:transparent;color:var(--bg);cursor:pointer;font-weight:600}
+.spd button{min-height:44px;min-width:46px;padding:0 6px;border:0;background:transparent;color:var(--bg);cursor:pointer;font-weight:600}
 .spd button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
 .tabs{display:flex;gap:4px;margin-top:22px;overflow-x:auto}
 .tabs a{flex:none;padding:12px 18px;border-radius:10px 10px 0 0;color:var(--bg);text-decoration:none;font-weight:600;white-space:nowrap}
@@ -127,6 +127,7 @@ pre{overflow-x:auto;margin:0;font-size:13px;line-height:1.6;background:var(--sof
    <div class="transport">
     <button class="tbtn" id="play" type="button">Pausar</button>
     <div class="spd" id="speed" role="group" aria-label="Velocidade da simulação"></div>
+    <button class="tbtn" id="stepb" type="button" title="Avança meio segundo na velocidade atual">Avançar ▸</button>
     <button class="tbtn" id="reset" type="button">Reiniciar cenário</button>
    </div>
   </div>
@@ -184,7 +185,7 @@ function evT(tag,msg,kind){const th=lab._th||(lab._th={});if(th[tag]!=null&&lab.
 const RATIO={none:1,gzip:.32,snappy:.5,lz4:.48,zstd:.28},CPU={none:0,gzip:.06,snappy:.01,lz4:.008,zstd:.03};
 const NP=3;
 const prod={
- id:'produtor',tab:'Produtor',sub:'cap. 3 e 8',ts:.4,warm:2500,
+ id:'produtor',tab:'Produtor',sub:'cap. 3 e 8',ts:.15,warm:2500,
  title:'Produtor: batches, acks e idempotência',
  cap:'Base: capítulo 3 (Kafka Producers: configurando produtores, partições) e capítulo 8 (produtor idempotente).',
  watch:[
@@ -311,7 +312,7 @@ const prod={
    LAB 2 — REPLICAÇÃO E CONFIABILIDADE
    ===================================================================== */
 const repl={
- id:'replicacao',tab:'Replicação',sub:'cap. 6 e 7',ts:1,warm:6000,
+ id:'replicacao',tab:'Replicação',sub:'cap. 6 e 7',ts:.5,warm:6000,
  title:'Replicação, ISR e eleição de líder',
  cap:'Base: capítulo 6 (Replication, high watermark) e capítulo 7 (Reliable Data Delivery: replication factor, unclean leader election, min.insync.replicas).',
  watch:[
@@ -394,7 +395,7 @@ const repl={
    ===================================================================== */
 const KEYS='ABCDEFGHIJKL';
 const stor={
- id:'armazenamento',tab:'Armazenamento',sub:'cap. 2 e 6',ts:1,warm:24000,
+ id:'armazenamento',tab:'Armazenamento',sub:'cap. 2 e 6',ts:.8,warm:24000,
  title:'Segmentos, retenção e compactação',
  cap:'Base: capítulo 2 (Topic Defaults: log.retention.*, log.segment.bytes, log.roll.ms) e capítulo 6 (Physical Storage, Compaction, Deleted Events).',
  watch:[
@@ -484,7 +485,7 @@ function assign(st,ids,parts,prev){const N=parts.length,Cn=ids.length,out=new Ar
   out.forEach((o,i)=>{if(o==null){const id=ids.reduce((a,b)=>(lim[b]-cnt[b])>(lim[a]-cnt[a])?b:a);out[i]=id;cnt[id]++}})}
  return out}
 const cons={
- id:'consumidor',tab:'Consumidor',sub:'cap. 4',ts:1,warm:9000,
+ id:'consumidor',tab:'Consumidor',sub:'cap. 4',ts:.5,warm:9000,
  title:'Grupo de consumidores, rebalanceamento e commits',
  cap:'Base: capítulo 4 (Kafka Consumers: grupos, rebalanceamento, membros estáticos, configurações, commits e offsets).',
  watch:[
@@ -612,7 +613,7 @@ const cons={
    LAB 5 — TRANSAÇÕES
    ===================================================================== */
 const txn={
- id:'transacoes',tab:'Transações',sub:'cap. 8',ts:1,warm:12000,
+ id:'transacoes',tab:'Transações',sub:'cap. 8',ts:.5,warm:12000,
  title:'Transações e isolation.level',
  cap:'Base: capítulo 8 (Exactly-Once Semantics: transações, isolation.level, LSO, zumbis e fencing, transaction.timeout.ms).',
  watch:[
@@ -726,15 +727,17 @@ function renderAll(){$('#ltitle').textContent=lab.title;$('#watch').innerHTML=la
  document.querySelectorAll('#tabs a').forEach(a=>a.toggleAttribute('aria-current',false));const cur=document.querySelector(`#tabs a[href="#${lab.id}"]`);if(cur)cur.setAttribute('aria-current','page');updUi()}
 function mount(id){const L=LABS.find(x=>x.id===id)||LABS[0];lab=L;if(!L.c)L.c=load(L);warm();renderAll();cv.setAttribute('aria-label','Animação: '+L.title)}
 $('#tabs').innerHTML=LABS.map(L=>`<a href="#${L.id}">${L.tab}<small>${L.sub}</small></a>`).join('');
-const SP=[.25,.5,1,2,4];$('#speed').innerHTML=SP.map(v=>`<button type="button" data-s="${v}" aria-pressed="${v===1}">${String(v).replace('.',',')}×</button>`).join('');
-$('#speed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;speed=+b.dataset.s;$('#speed').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+const SP=[.05,.1,.25,.5,1,2,4];try{const v=+localStorage.getItem('kafkalab:speed');if(SP.includes(v))speed=v}catch(e){}
+$('#speed').innerHTML=SP.map(v=>`<button type="button" data-s="${v}" aria-pressed="${v===speed}">${String(v).replace('.',',')}×</button>`).join('');
+$('#speed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;speed=+b.dataset.s;try{localStorage.setItem('kafkalab:speed',speed)}catch(e){}$('#speed').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));updUi()});
+$('#stepb').onclick=()=>{playing=false;setPlay();let sim=500*lab.ts*speed;while(sim>0){const d=Math.min(sim,20);lab.step(d);sim-=d}updUi()};
 const playBtn=$('#play');const setPlay=()=>{playBtn.textContent=playing?'Pausar':'Continuar';playBtn.classList.toggle('on',!playing)};setPlay();
 playBtn.onclick=()=>{playing=!playing;setPlay()};
 $('#reset').onclick=()=>{warm();renderActs();ev('Cenário reiniciado')};
 $('#copy').onclick=async()=>{const b=$('#copy');try{await navigator.clipboard.writeText($('#props').textContent);b.textContent='Copiado'}catch(e){b.textContent='Selecione e copie'}setTimeout(()=>b.textContent='Copiar',1600)};
 let logSig='';
 function updUi(){$('#metrics').innerHTML=lab.metrics().map(([l,v,k])=>`<div class="m ${k||''}"><b>${v}</b><span>${l}</span></div>`).join('');
- $('#clock').textContent=`t = ${fN(lab.s.t/1000)} s simulados · 1 s real = ${fN(lab.ts*speed)} s${playing?'':' · pausado'}`;
+ $('#clock').textContent=`t = ${fN(lab.s.t/1000)} s · 1 s real = ${fMs(Math.round(lab.ts*speed*10000)/10)} simulados${playing?'':' · pausado'}`;
  const sig=evlog.length+':'+(evlog[0]&&evlog[0].t);if(sig!==logSig){logSig=sig;$('#log').innerHTML=evlog.slice(0,40).map(e=>`<li class="${e.kind}"><time>${fN(e.t/1000)} s</time><span>${e.msg}</span></li>`).join('')}
  if(lab.dirty)renderActs()}
 const fig=cv.parentElement;let W=0,Hh=0;
