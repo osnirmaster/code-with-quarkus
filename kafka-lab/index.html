@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineer's bench, precise and calm, numbers you can trust
+   IDEA a control-room console: every config is a knob, the cluster runs live on the screen
+   PICTURE one large animated canvas per lab: producer, brokers, logs and consumers moving
+   COLOUR steel panel ground, black ink, white screens, alarm red only for loss and errors
+   TYPE Inter Tight 700 display + Inter text, JetBrains Mono for config keys
+   LAYOUT laptop: stage left, knob column right (sticky); phone: title, stage, knobs, notes */
+:root{color-scheme:light dark;
+--bg:light-dark(#d5dbe0,#16191c);
+--panel:light-dark(#ffffff,#1f2428);
+--ink:light-dark(#0e1113,#eef1f3);
+--mute:light-dark(#55606a,#9ba7b1);
+--line:light-dark(#b7c0c8,#384048);
+--soft:light-dark(#eef1f4,#272d32);
+--red:light-dark(#e0241a,#ff4b3e);
+--ok:light-dark(#1b7a45,#4cc38a);
+--warn:light-dark(#b06400,#f0a830);
+--hi:light-dark(#2f6fdb,#6d9eff)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+button{font:inherit;color:inherit}
+.band{padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.top{padding-top:clamp(20px,3vw,36px);background:var(--ink);color:var(--bg)}
+.wrap{max-width:1320px;margin:0 auto}
+.hd{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+h1{font:700 clamp(34px,5vw,50px)/1.05 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+.lede{margin:8px 0 0;max-width:62ch;color:color-mix(in srgb,var(--bg) 78%,var(--ink))}
+.transport{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tbtn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid color-mix(in srgb,var(--bg) 40%,var(--ink));background:transparent;color:var(--bg);cursor:pointer;font-weight:600}
+.tbtn:hover{background:color-mix(in srgb,var(--bg) 12%,var(--ink))}
+.tbtn.on{background:var(--red);border-color:var(--red);color:#fff}
+.spd{display:flex;border:1px solid color-mix(in srgb,var(--bg) 40%,var(--ink));border-radius:8px;overflow:hidden}
+.spd button{min-height:44px;min-width:46px;padding:0 6px;border:0;background:transparent;color:var(--bg);cursor:pointer;font-weight:600}
+.spd button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.tabs{display:flex;gap:4px;margin-top:22px;overflow-x:auto}
+.tabs a{flex:none;padding:12px 18px;border-radius:10px 10px 0 0;color:var(--bg);text-decoration:none;font-weight:600;white-space:nowrap}
+.tabs a:hover{background:color-mix(in srgb,var(--bg) 12%,var(--ink))}
+.tabs a[aria-current=page]{background:var(--bg);color:var(--ink)}
+.tabs small{display:block;font-weight:500;font-size:13px;opacity:.75}
+.lab{display:grid;grid-template-columns:minmax(0,1fr) 350px;grid-template-areas:"stage ctl" "notes ctl";gap:20px 24px;padding-top:20px;padding-bottom:40px;max-width:calc(1320px + 8vw);margin:0 auto}
+.stage{grid-area:stage}
+.ctl{grid-area:ctl;align-self:start;position:sticky;top:12px;max-height:calc(100svh - 24px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 18px 18px}
+.notes{grid-area:notes;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+.sh{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+h2{font:700 clamp(24px,3vw,32px)/1.1 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.clock{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.sw-wrap{overflow-x:auto;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+.fig{position:relative;height:clamp(440px,62vh,600px);min-width:640px}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.6em,1fr));gap:0 18px;margin-top:14px}
+.m{border-top:2px solid var(--ink);padding:6px 0 8px}
+.m b{display:block;font:700 22px/1.2 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.m span{font-size:13px;color:var(--mute)}
+.m.bad{border-color:var(--red)}.m.bad b{color:var(--red)}
+.m.warn{border-color:var(--warn)}.m.warn b{color:var(--warn)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.acts span{flex-basis:100%;font-size:13px;color:var(--mute)}
+.ab{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--ink);background:var(--panel);cursor:pointer;font-weight:600;font-size:15px}
+.ab:hover{background:var(--ink);color:var(--panel)}
+.ab.bad{border-color:var(--red);color:var(--red)}
+.ab.bad:hover{background:var(--red);color:#fff}
+.ab:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.grp{font:700 15px/1.2 "Inter Tight",Inter,sans-serif;margin:18px 0 4px;padding-top:12px;border-top:1px solid var(--line)}
+.grp:first-of-type{border-top:0}
+.ch{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:12px}
+.ch label,.ch .lb{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.ch code{font-size:13.5px;font-weight:600}
+.ch output{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--hi)}
+.help{font-size:13px;line-height:1.45;color:var(--mute);margin:4px 0 0}
+input[type=range]{width:100%;height:32px;margin:2px 0 0;accent-color:var(--ink);cursor:pointer}
+.seg{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.seg button{flex:1 1 auto;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--soft);cursor:pointer;font-size:14px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.sw{min-height:40px;min-width:76px;border:1px solid var(--line);border-radius:20px;background:var(--soft);cursor:pointer;font-weight:700;font-size:14px;padding:0 12px}
+.sw[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
+.ctop{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:10px}
+.ctop h3{margin:0}
+.lnk{background:none;border:0;padding:8px 0;cursor:pointer;color:var(--hi);font-weight:600;font-size:14px;min-height:44px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+h3{font:700 18px/1.2 "Inter Tight",Inter,sans-serif;margin:0 0 10px}
+.watch ol{margin:0;padding-left:20px}
+.watch li{margin:0 0 9px;font-size:15px}
+.watch code,.help code{font-size:.92em;background:var(--soft);padding:0 4px;border-radius:4px}
+.src{font-size:13px;color:var(--mute);margin:10px 0 0}
+#log{list-style:none;margin:0;padding:0;max-height:330px;overflow-y:auto;font-size:14px}
+#log li{padding:6px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:8px}
+#log time{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px;white-space:nowrap}
+#log .bad span{color:var(--red);font-weight:600}
+#log .warn span{color:var(--warn);font-weight:600}
+#log .ok span{color:var(--ok)}
+#log:empty::after{content:"Nada aconteceu ainda.";color:var(--mute)}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.ph h3{margin:0}
+pre{overflow-x:auto;margin:0;font-size:13px;line-height:1.6;background:var(--soft);border-radius:8px;padding:12px}
+.cp{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--ink);background:transparent;cursor:pointer;font-weight:600;font-size:14px}
+.foot{font-size:13px;color:var(--mute);padding-bottom:32px;max-width:calc(1320px + 8vw);margin:0 auto}
+@media(max-width:980px){
+.lab{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "ctl" "notes"}
+.ctl{position:static;max-height:none}
+.fig{height:400px}
+.sw-wrap{position:sticky;top:0;z-index:3}}
+@media(max-width:600px){.tabs a{padding:10px 12px}.tabs small{display:none}.m b{font-size:19px}}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap">
+  <div class="hd">
+   <div>
+    <h1>Kafka Lab</h1>
+    <p class="lede">Sandbox animado das configurações de <cite>Kafka: The Definitive Guide</cite> (2ª edição). Gire cada parâmetro e veja produtor, brokers e consumidores reagirem em tempo real.</p>
+   </div>
+   <div class="transport">
+    <button class="tbtn" id="play" type="button">Pausar</button>
+    <div class="spd" id="speed" role="group" aria-label="Velocidade da simulação"></div>
+    <button class="tbtn" id="stepb" type="button" title="Avança meio segundo na velocidade atual">Avançar ▸</button>
+    <button class="tbtn" id="reset" type="button">Reiniciar cenário</button>
+   </div>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="Laboratórios"></nav>
+ </div>
+</header>
+<main class="band lab">
+ <section class="stage" aria-labelledby="ltitle">
+  <div class="sh"><h2 id="ltitle">Carregando…</h2><span class="clock" id="clock"></span></div>
+  <div class="sw-wrap"><div class="fig"><canvas id="cv" role="img" aria-label="Animação da simulação"></canvas></div></div>
+  <div class="readout" id="metrics"></div>
+  <div class="acts" id="acts"></div>
+ </section>
+ <aside class="ctl" id="ctl" aria-label="Configurações"></aside>
+ <section class="notes">
+  <div class="card watch"><h3>Experimentos para fazer</h3><ol id="watch"></ol><p class="src" id="cap"></p></div>
+  <div class="card"><h3>Eventos</h3><ol id="log" aria-live="polite"></ol></div>
+  <div class="card"><div class="ph"><h3>Configuração atual</h3><button class="cp" id="copy" type="button">Copiar</button></div><pre id="props"></pre></div>
+ </section>
+</main>
+<p class="band foot">Simulação didática, não um cluster real: tempos e tamanhos foram reduzidos para caber na tela (o padrão real aparece na ajuda de cada parâmetro), e taxas de compressão e latências são ilustrativas.</p>
+<script>
+{
+/* ---------- utilidades ---------- */
+const $=s=>document.querySelector(s);
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const lerp=(a,b,t)=>a+(b-a)*Math.max(0,Math.min(1,t));
+const nf=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
+const fN=v=>nf.format(v);
+const fB=v=>v<0?'-1 (sem limite)':v>=1048576?fN(v/1048576)+' MB':v>=1024?fN(v/1024)+' KB':v+' B';
+const fMs=v=>v===Infinity?'∞':v>=60000?fN(v/60000)+' min':v>=1000?fN(v/1000)+' s':fN(v)+' ms';
+const KC=['#2f6fdb','#12a39a','#d99a00','#8a5cd6','#3a9d3a','#d6488a','#5b7a99','#c4682b'];
+const ha=(h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`};
+const C={};const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const ca=(c,a)=>c.replace('rgb(','rgba(').replace(')',`,${a})`);
+function readColors(){for(const k of ['bg','panel','ink','mute','line','soft','red','ok','warn','hi']){probe.style.color=`var(--${k})`;C[k]=getComputedStyle(probe).color}}
+readColors();
+new MutationObserver(readColors).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class','style']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readColors);
+const FONT='Inter,system-ui,sans-serif';
+function T(g,s,x,y,o={}){g.font=`${o.w||500} ${o.s||13}px ${o.f||FONT}`;g.fillStyle=o.c||C.ink;g.textAlign=o.a||'left';g.textBaseline=o.b||'middle';g.fillText(s,x,y,o.mw)}
+function R(g,x,y,w,h,r,fill,stroke,lw=1,dash){g.beginPath();g.roundRect(x,y,Math.max(0,w),Math.max(0,h),r);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.setLineDash(dash||[]);g.lineWidth=lw;g.strokeStyle=stroke;g.stroke();g.setLineDash([])}}
+function L(g,x1,y1,x2,y2,c,lw=1,dash){g.beginPath();g.setLineDash(dash||[]);g.moveTo(x1,y1);g.lineTo(x2,y2);g.strokeStyle=c;g.lineWidth=lw;g.stroke();g.setLineDash([])}
+function D(g,x,y,r,c){g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=c;g.fill()}
+function hatch(g,x,y,w,h,c){g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.strokeStyle=c;g.lineWidth=1;for(let i=-h;i<w;i+=6){g.beginPath();g.moveTo(x+i,y+h);g.lineTo(x+i+h,y);g.stroke()}g.restore()}
+function meter(g,x,y,w,h,f,c){R(g,x,y,w,h,h/2,C.soft,C.line);if(f>0)R(g,x,y,w*Math.min(1,f),h,h/2,c)}
+const win=(a,t,ms=2000)=>{while(a.length&&a[0][0]<t-ms)a.shift();return a.reduce((s,x)=>s+x[1],0)/(ms/1000)};
+const evlog=[];let lab=null;
+function ev(msg,kind=''){evlog.unshift({t:lab.s.t,msg,kind});if(evlog.length>90)evlog.pop()}
+function evT(tag,msg,kind){const th=lab._th||(lab._th={});if(th[tag]!=null&&lab.s.t-th[tag]<2500)return;th[tag]=lab.s.t;ev(msg,kind)}
+
+/* =====================================================================
+   LAB 1 — PRODUTOR
+   ===================================================================== */
+const RATIO={none:1,gzip:.32,snappy:.5,lz4:.48,zstd:.28},CPU={none:0,gzip:.06,snappy:.01,lz4:.008,zstd:.03};
+const NP=3;
+const prod={
+ id:'produtor',tab:'Produtor',sub:'cap. 3 e 8',ts:.15,warm:2500,
+ title:'Produtor: batches, acks e idempotência',
+ cap:'Base: capítulo 3 (Kafka Producers: configurando produtores, partições) e capítulo 8 (produtor idempotente).',
+ watch:[
+  'Com <code>linger.ms=0</code> cada batch sai quase vazio: veja “Registros por batch” perto de 1. Suba para 20–50 ms e as requisições caem enquanto os batches enchem, com um pouco mais de latência.',
+  'Troque <code>compression.type</code> para <code>zstd</code> ou <code>gzip</code>: cabem mais registros em cada batch e os bytes na rede despencam.',
+  'Desligue <code>enable.idempotence</code>, deixe 5 requisições em voo e clique “Erro transitório”: o batch reenviado chega depois do seguinte e as células ficam laranja (fora de ordem). Ligue a idempotência e repita: o broker recusa o batch fora de sequência e a ordem se mantém.',
+  'Clique “Perder a próxima resposta” sem idempotência: depois de <code>request.timeout.ms</code> o produtor reenvia e o broker grava de novo (vermelho, duplicata). Com idempotência o reenvio é descartado.',
+  'Com <code>acks=0</code> a latência é mínima, mas um erro transitório perde registros sem nenhum aviso.',
+  'Latência de rede 1 s, <code>max.in.flight</code> 1 e <code>buffer.memory</code> 16 KB: o buffer enche, <code>send()</code> bloqueia e, após <code>max.block.ms</code>, lança TimeoutException.',
+  'Registros de 2 MB passam de <code>max.request.size</code>: RecordTooLargeException antes mesmo de entrar no batch.',
+  'Sem chave, o particionador padrão é “sticky”: enche um batch de uma partição por vez. RoundRobin espalha cada registro e gera batches menores.'],
+ ctl:[
+  {k:'rate',g:'Cenário',n:'Chamadas send() por segundo',t:'r',vals:[5,10,20,50,100,200,400],v:50,f:v=>v+' /s'},
+  {k:'msgSize',g:'Cenário',n:'Tamanho de cada registro',t:'r',vals:[100,500,1000,2000,5000,20000,2000000],v:1000,f:fB},
+  {k:'keys',g:'Cenário',n:'Chave dos registros',t:'s',opts:[['keys','5 chaves'],['none','sem chave']],v:'keys'},
+  {k:'lat',g:'Cenário',n:'Latência de rede até o broker',t:'r',vals:[5,20,50,100,300,1000],v:20,f:fMs},
+  {k:'acks',g:'Produtor',t:'s',opts:[['0','0'],['1','1'],['all','all']],v:'all',h:'Quantas réplicas precisam ter o registro antes do ack. 0: não espera resposta. 1: só o líder. all: todas as réplicas in-sync.',on(v){if(v!=='all'&&this.c['enable.idempotence']){this.c['enable.idempotence']=false;ev('enable.idempotence desligado: idempotência exige acks=all','warn');return true}}},
+  {k:'enable.idempotence',g:'Produtor',t:'b',v:true,h:'O broker usa producer ID e número de sequência para descartar reenvios duplicados e recusar batches fora de ordem. Exige acks=all, retries &gt; 0 e até 5 requisições em voo.',on(v){if(!v)return;let ch=false;const c=this.c;if(c.acks!=='all'){c.acks='all';ch=true}if(c['max.in.flight.requests.per.connection']>5){c['max.in.flight.requests.per.connection']=5;ch=true}if(c.retries===0){c.retries=2147483647;ch=true}if(ch){ev('Idempotência ligada: acks=all, retries &gt; 0 e max.in.flight ≤ 5 ajustados','warn');return true}}},
+  {k:'max.in.flight.requests.per.connection',g:'Produtor',t:'r',vals:[1,2,3,4,5,10],v:5,h:'Requisições sem resposta permitidas por conexão. Mais = mais vazão; sem idempotência, retries podem inverter a ordem.',on(v){if(v>5&&this.c['enable.idempotence']){this.c['enable.idempotence']=false;ev('enable.idempotence desligado: exige max.in.flight ≤ 5','warn');return true}}},
+  {k:'linger.ms',g:'Produtor',t:'r',vals:[0,5,10,20,50,100,200,500,1000],v:0,f:fMs,h:'Quanto esperar por mais registros antes de enviar um batch que ainda não encheu.'},
+  {k:'batch.size',g:'Produtor',t:'r',vals:[1024,4096,16384,32768,65536,131072],v:16384,f:fB,h:'Memória de cada batch por partição, em bytes (não em mensagens). Batch cheio sai sem esperar linger.ms.'},
+  {k:'compression.type',g:'Produtor',t:'s',opts:[['none','none'],['gzip','gzip'],['snappy','snappy'],['lz4','lz4'],['zstd','zstd']],v:'none',h:'Comprime o batch inteiro: mais registros por batch e menos bytes na rede, ao custo de CPU.'},
+  {k:'partitioner.class',g:'Produtor',t:'s',opts:[['default','Padrão'],['rr','RoundRobin'],['uniform','UniformSticky']],v:'default',h:'Padrão: hash da chave (mesma chave → mesma partição); sem chave, sticky. RoundRobin ignora a chave. UniformSticky é sticky mesmo com chave.',ser:v=>({default:'# partitioner.class padrão (DefaultPartitioner)',rr:'partitioner.class=org.apache.kafka.clients.producer.RoundRobinPartitioner',uniform:'partitioner.class=org.apache.kafka.clients.producer.UniformStickyPartitioner'})[v]},
+  {k:'buffer.memory',g:'Produtor',t:'r',vals:[16384,65536,262144,1048576,33554432],v:33554432,f:fB,h:'Memória total para registros aguardando envio. Cheia, send() bloqueia.'},
+  {k:'max.block.ms',g:'Produtor',t:'r',vals:[0,100,500,2000,10000,60000],v:60000,f:fMs,h:'Quanto send() pode ficar bloqueado antes de lançar TimeoutException.'},
+  {k:'max.request.size',g:'Produtor',t:'r',vals:[102400,1048576,5242880],v:1048576,f:fB,h:'Tamanho máximo de uma requisição e, portanto, do maior registro. Combine com message.max.bytes do broker.'},
+  {k:'retries',g:'Produtor',t:'r',vals:[0,1,3,10,2147483647],v:2147483647,f:v=>v>1e9?'MAX_INT':String(v),h:'Tentativas após erro transitório. O livro recomenda deixar alto e limitar o tempo com delivery.timeout.ms.',on(v){if(v===0&&this.c['enable.idempotence']){this.c['enable.idempotence']=false;ev('enable.idempotence desligado: exige retries &gt; 0','warn');return true}}},
+  {k:'retry.backoff.ms',g:'Produtor',t:'r',vals:[10,100,500,1000],v:100,f:fMs,h:'Espera entre tentativas.'},
+  {k:'request.timeout.ms',g:'Produtor',t:'r',vals:[200,500,1000,5000,30000],v:1000,f:fMs,h:'Quanto esperar a resposta antes de considerar a requisição falha. Padrão real: 30 s.'},
+  {k:'delivery.timeout.ms',g:'Produtor',t:'r',vals:[500,1000,2000,5000,30000,120000],v:120000,f:fMs,h:'Prazo total do registro (fila + envio + retries). Deve ser ≥ linger.ms + request.timeout.ms.'}],
+ acts(){return[{id:'err',l:'Erro transitório no próximo envio',bad:1},{id:'lose',l:'Perder a próxima resposta',bad:1},{id:'burst',l:'Rajada de 300 send()'}]},
+ act(id){const s=this.s;if(id==='err'){s.fErr++;ev('Próxima requisição receberá NOT_LEADER_OR_FOLLOWER (erro transitório)','warn')}if(id==='lose'){s.fLose++;ev('A resposta da próxima requisição será perdida na rede','warn')}if(id==='burst'){s.carry+=300;ev('Aplicação chamou send() 300 vezes de uma vez')}},
+ reset(){this.s={t:0,n:0,carry:0,acc:[[],[],[]],req:[],log:[[],[],[]],seen:[new Set,new Set,new Set],last:[-1,-1,-1],next:[0,0,0],pseq:[0,0,0],sticky:0,rr:0,bid:0,rid:0,buf:0,block:0,blocking:false,sent:0,acked:0,failed:0,dup:0,ooo:0,silent:0,lat:0,aw:[],rw:[],bw:[],bm:0,bn:0,fErr:0,fLose:0}},
+ unstick(p){const s=this.s;if(p===s.sticky)s.sticky=(p+1+Math.floor(rnd()*(NP-1)))%NP},
+ append(eff,sz){const s=this.s,c=this.c,key=c.keys==='keys'?Math.floor(rnd()*5):null,pc=c['partitioner.class'];
+  let p;if(pc==='rr')p=s.rr++%NP;else if(pc==='default'&&key!==null)p=key%NP;else p=s.sticky;
+  const m={n:++s.n,key,p,pseq:s.pseq[p]++,t0:s.t,eff};const q=s.acc[p];let b=q.length?q[q.length-1]:null;
+  if(!b||b.st!=='open'||(b.bytes+eff>c['batch.size']&&b.msgs.length)){if(b&&b.st==='open'){b.st='full';this.unstick(p)}b={id:++s.bid,p,msgs:[],bytes:0,raw:0,t0:s.t,st:'open',tries:0,retryAt:0};q.push(b)}
+  b.msgs.push(m);b.bytes+=eff;b.raw+=sz;s.buf+=eff;s.sent++;
+  if(b.bytes>=c['batch.size']){b.st='full';this.unstick(p)}},
+ ready(b){const s=this.s,c=this.c;if(b.st==='full')return true;if(b.st==='open')return s.t-b.t0>=c['linger.ms']||s.blocking;if(b.st==='retry')return s.t>=b.retryAt;return false},
+ done(b){const s=this.s;s.buf-=b.bytes;for(const m of b.msgs){const l=s.t-m.t0;s.lat=s.lat?s.lat*.97+l*.03:l}s.acked+=b.msgs.length;s.aw.push([s.t,b.msgs.length])},
+ fail(b,why){const s=this.s;s.buf-=b.bytes;s.failed+=b.msgs.length;evT('fail'+why,`Batch #${b.id} (P${b.p}) desistiu: ${why}. ${b.msgs.length} registros com erro no callback`,'bad')},
+ retry(b,why){const s=this.s,c=this.c;
+  if(b.tries>c.retries||s.t-b.t0>=c['delivery.timeout.ms']){this.fail(b,b.tries>c.retries?'retries esgotados':'delivery.timeout.ms expirou');return}
+  b.st='retry';b.retryAt=s.t+c['retry.backoff.ms'];const q=s.acc[b.p];let i=0;while(i<q.length&&q[i].msgs[0].pseq<b.msgs[0].pseq)i++;q.splice(i,0,b);
+  evT('retry'+why,`Batch #${b.id} (P${b.p}): ${why} → nova tentativa em ${fMs(c['retry.backoff.ms'])}`,'warn')},
+ write(b,err){const s=this.s,c=this.c;if(err)return 'err';const p=b.p,f=b.msgs[0].pseq;
+  if(c['enable.idempotence']){if(f<s.next[p]){evT('dd','Broker reconheceu a sequência como já gravada e descartou o reenvio (sem duplicata)','ok');return 'dup'}if(f>s.next[p])return 'oos'}
+  for(const m of b.msgs){const e={pseq:m.pseq,key:m.key,dup:s.seen[p].has(m.pseq),ooo:m.pseq<s.last[p]};
+   if(e.dup){s.dup++;evT('dup','Duplicata gravada: o reenvio após a resposta perdida foi aceito pelo broker','bad')}else if(e.ooo){s.ooo++;evT('ooo',`Fora de ordem na P${p}: registro ${m.pseq} gravado depois de ${s.last[p]}`,'bad')}
+   s.seen[p].add(m.pseq);s.last[p]=Math.max(s.last[p],m.pseq);s.log[p].push(e)}
+  if(s.seen[p].size>3000){for(const v of s.seen[p])if(v<s.last[p]-1500)s.seen[p].delete(v)}
+  s.next[p]=Math.max(s.next[p],b.msgs[b.msgs.length-1].pseq+1);if(s.log[p].length>300)s.log[p].splice(0,s.log[p].length-300);return 'ok'},
+ step(dt){const s=this.s,c=this.c;s.t+=dt;const ratio=RATIO[c['compression.type']];
+  if(c['delivery.timeout.ms']<c['linger.ms']+c['request.timeout.ms'])evT('cfg','delivery.timeout.ms &lt; linger.ms + request.timeout.ms: o KafkaProducer recusaria esta configuração (ConfigException)','bad');
+  if(!s.blocking)s.carry+=c.rate*dt/1000;s.carry=Math.min(s.carry,600);let gd=0;
+  while(s.carry>=1&&gd++<600){const sz=c.msgSize,eff=Math.round(sz*ratio)+20;
+   if(sz>c['max.request.size']||sz>c['buffer.memory']){s.carry--;s.failed++;evT('big',`RecordTooLargeException: registro de ${fB(sz)} maior que max.request.size (${fB(c['max.request.size'])})`,'bad');continue}
+   if(s.buf+eff>c['buffer.memory']){if(!s.blocking){s.blocking=true;s.block=0;evT('blk','buffer.memory cheio: send() bloqueia a thread da aplicação','warn')}break}
+   s.blocking=false;s.block=0;s.carry--;this.append(eff,sz)}
+  if(s.blocking){s.block+=dt;if(s.carry<1)s.carry=1;if(s.block>c['max.block.ms']){s.block=0;s.failed++;evT('tmo',`TimeoutException: send() bloqueado mais que max.block.ms (${fMs(c['max.block.ms'])})`,'bad')}}
+  for(const q of s.acc)for(let i=q.length-1;i>=0;i--)if(s.t-q[i].t0>=c['delivery.timeout.ms']){const b=q.splice(i,1)[0];this.fail(b,'delivery.timeout.ms expirou na fila')}
+  const mif=c['max.in.flight.requests.per.connection'],infl=()=>s.req.filter(r=>!r.done&&!r.noResp).length;let g2=0;
+  while(infl()<mif&&g2++<20){const bs=[];for(let p=0;p<NP;p++){const q=s.acc[p];if(q.length&&this.ready(q[0]))bs.push(q.shift())}if(!bs.length)break;
+   const wire=bs.reduce((a,b)=>a+b.bytes,0),raw=bs.reduce((a,b)=>a+b.raw,0),cpu=raw/1024*CPU[c['compression.type']];
+   const r={id:++s.rid,bs,t0:s.t,arrive:s.t+cpu+c.lat+wire/2048,st:'go',noResp:c.acks==='0',err:s.fErr>0,lose:s.fLose>0&&c.acks!=='0'};
+   if(r.err)s.fErr--;if(r.lose)s.fLose--;
+   for(const b of bs){if(b.st==='open')this.unstick(b.p);b.st='fly';b.tries++;s.bpb=s.bpb?s.bpb*.9+b.msgs.length*.1:b.msgs.length}
+   s.req.push(r);s.rw.push([s.t,1]);s.bw.push([s.t,wire]);if(r.noResp)for(const b of bs)this.done(b)}
+  for(const r of s.req){
+   if(r.st==='go'&&s.t>=r.arrive){r.res=r.bs.map(b=>this.write(b,r.err));
+    if(r.noResp){r.st='gone';r.end=s.t;r.done=true;if(r.err){const n=r.bs.reduce((a,b)=>a+b.msgs.length,0);s.silent+=n;evT('sil',`acks=0: ${n} registros perdidos sem nenhum aviso ao produtor`,'bad')}continue}
+    r.st='repl';r.re=s.t+(c.acks==='all'?25+rnd()*30:0)}
+   if(r.st==='repl'&&s.t>=r.re){r.st=r.lose?'lost':'back';r.bt=s.t;r.be=s.t+c.lat;if(r.lose)ev('Resposta perdida na rede: o produtor só saberá após request.timeout.ms','warn')}
+   if(r.st==='back'&&s.t>=r.be){r.st='gone';r.end=s.t;r.done=true;r.bs.forEach((b,i)=>{const x=r.res[i];if(x==='ok'||x==='dup')this.done(b);else this.retry(b,x==='oos'?'OutOfOrderSequenceException':'erro transitório NOT_LEADER_OR_FOLLOWER')})}
+   if(!r.done&&!r.noResp&&s.t-r.t0>=c['request.timeout.ms']){r.st='gone';r.end=s.t;r.done=true;r.tmo=true;r.bs.forEach(b=>this.retry(b,'request.timeout.ms sem resposta'))}}
+  s.req=s.req.filter(r=>r.st!=='gone'||s.t-r.end<300)},
+ metrics(){const s=this.s,t=s.t,thr=win(s.aw,t);return[
+  ['Confirmados',fN(s.acked)],['Vazão',fN(thr)+'/s'],['Latência média',fMs(Math.round(s.lat))],['Requisições/s',fN(win(s.rw,t))],
+  ['Registros por batch',s.bpb?fN(s.bpb):'–'],['Bytes na rede',fB(Math.round(win(s.bw,t)))+'/s'],
+  ['Duplicatas',fN(s.dup),s.dup?'bad':''],['Fora de ordem',fN(s.ooo),s.ooo?'bad':''],['Falhas',fN(s.failed+s.silent),s.failed+s.silent?'bad':'']]},
+ draw(g,W,H){const s=this.s,c=this.c,m=16,xA2=Math.round(W*.37),xB1=Math.round(W*.6),xB2=W-m,top=58,bot=H-96,rh=(bot-top)/NP;
+  T(g,'RecordAccumulator',m,22,{w:700,s:14});T(g,`send(): ${fN(s.sent)} · ${s.blocking?'BLOQUEADO':'ok'}`,m,41,{c:s.blocking?C.red:C.mute});
+  T(g,'Rede',xA2+10,22,{w:700,s:14});const infl=s.req.filter(r=>!r.done&&!r.noResp).length;T(g,`${infl} de ${c['max.in.flight.requests.per.connection']} em voo`,xA2+10,41,{c:C.mute});
+  T(g,'Broker 1 · líder',xB1+10,22,{w:700,s:14});T(g,'log de cada partição, mais novo à direita',xB1+10,41,{c:C.mute,mw:xB2-xB1-14});
+  const kc=k=>k===null?ca(C.mute,.55):KC[k];
+  for(let p=0;p<NP;p++){const y0=top+p*rh,cy=y0+rh/2;R(g,m,y0+4,xB2-m,rh-8,10,C.soft);T(g,'P'+p,m+10,cy,{w:700,s:14});
+   const bw=Math.min(54,(xA2-m-56)/4),bh=rh-30;let x=xA2-12-bw;const q=s.acc[p];
+   for(let j=0;j<q.length;j++){const b=q[j];if(x<m+36){T(g,'+'+(q.length-j),x+bw-4,cy,{a:'right',w:700});break}
+    const by=y0+14;R(g,x,by,bw,bh,5,C.panel,b.st==='retry'?C.red:C.ink,b.st==='retry'?2:1,b.st==='retry'?[4,3]:null);
+    let yy=by+bh;const sc=bh/c['batch.size'];
+    g.save();g.beginPath();g.roundRect(x,by,bw,bh,5);g.clip();
+    for(const mm of b.msgs){const hh=mm.eff*sc;g.fillStyle=kc(mm.key);g.fillRect(x+3,yy-hh,bw-6,Math.max(.6,hh-(hh>4?1:0)));yy-=hh;if(yy<by)break}
+    g.restore();
+    T(g,String(b.msgs.length),x+bw/2,by+bh+9,{a:'center',s:12,w:600,c:C.mute});
+    if(b.st==='open'&&c['linger.ms']>0)L(g,x,by-4,x+bw*Math.min(1,(s.t-b.t0)/c['linger.ms']),by-4,C.ink,3);
+    if(b.st==='retry')T(g,'retry',x+bw/2,by-6,{a:'center',s:12,w:700,c:C.red});
+    x-=bw+8}
+   const cs=22,xs=xB1+12,cols=Math.max(1,Math.floor((xB2-xs-6)/(cs+2))),rows=Math.max(1,Math.min(3,Math.floor((rh-14)/(cs+2)))),lg=s.log[p],vis=lg.slice(-cols*rows);
+   const oy=cy-rows*(cs+2)/2;
+   vis.forEach((e,i)=>{const cx=xs+(i%cols)*(cs+2),cyy=oy+Math.floor(i/cols)*(cs+2);const f=e.dup?C.red:e.ooo?C.warn:kc(e.key);R(g,cx,cyy,cs,cs,3,f);T(g,String(e.pseq%1000),cx+cs/2,cyy+cs/2+.5,{a:'center',s:e.pseq%1000>99?9.5:11,w:700,c:'#fff'})})}
+  for(const r of s.req){if(r.noResp&&r.st==='gone')continue;
+   r.bs.forEach(b=>{const cy=top+b.p*rh+rh/2,pw=30,ph=20;let x,col=r.err?C.red:C.ink,txt=String(b.msgs.length),al=1;
+    if(r.st==='go'){x=lerp(xA2+4,xB1-pw-4,(s.t-r.t0)/(r.arrive-r.t0))}
+    else if(r.st==='repl'){x=xB1-pw-4}
+    else if(r.st==='back'||r.st==='lost'){const pr=(s.t-r.bt)/(r.be-r.bt);x=lerp(xB1-pw-4,xA2+4,r.st==='lost'?Math.min(.5,pr):pr);const ok=r.res&&(r.res[r.bs.indexOf(b)]==='ok'||r.res[r.bs.indexOf(b)]==='dup');col=r.st==='lost'?C.red:ok?C.ok:C.red;txt=r.st==='lost'?'×':ok?'ack':'erro';if(r.st==='lost'&&pr>.5)al=.5}
+    else{x=r.tmo?(xA2+xB1)/2-pw/2:xA2+4;al=Math.max(0,1-(s.t-r.end)/300);if(r.tmo){col=C.red;txt='tmo'}}
+    g.globalAlpha=al;R(g,x,cy-ph/2,pw+(txt.length>2?8:0),ph,5,col);T(g,txt,x+(pw+(txt.length>2?8:0))/2,cy+.5,{a:'center',s:12,w:700,c:'#fff'});g.globalAlpha=1;
+    if(r.st==='lost'){const f=(s.t-r.t0)/c['request.timeout.ms'];g.beginPath();g.arc((xA2+xB1)/2,cy-rh/2+14,7,-Math.PI/2,-Math.PI/2+f*Math.PI*2);g.strokeStyle=C.red;g.lineWidth=2.5;g.stroke()}});
+   if(r.st==='go'&&r.bs.length>1){const ys=r.bs.map(b=>top+b.p*rh+rh/2),x=lerp(xA2+4,xB1-34,(s.t-r.t0)/(r.arrive-r.t0))+15;L(g,x,Math.min(...ys)+10,x,Math.max(...ys)-10,C.ink,1.5,[3,3])}}
+  const by=bot+14;T(g,'buffer.memory',m,by+6,{w:700});const fr=s.buf/c['buffer.memory'];
+  T(g,fN(Math.round(fr*100))+'% usado',xA2-12,by+6,{a:'right',c:fr>.9?C.red:C.mute});meter(g,m,by+18,xA2-12-m,12,fr,fr>.9?C.red:C.ink);
+  if(s.blocking)T(g,`send() bloqueado há ${fMs(Math.round(s.block))} de ${fMs(c['max.block.ms'])}`,m,by+48,{c:C.red,w:600});
+  T(g,'max.in.flight',xA2+10,by+6,{w:700});const mif=c['max.in.flight.requests.per.connection'],sq=Math.min(18,(xB1-xA2-30)/mif-4);
+  for(let i=0;i<mif;i++)R(g,xA2+10+i*(sq+4),by+18,sq,sq,3,i<infl?C.ink:C.panel,C.ink);
+  const fw=(xB2-xB1-30)/2,acksTxt={'0':'acks=0: ninguém responde','1':'acks=1: ack quando o líder grava','all':'acks=all: ack após as réplicas da ISR'}[c.acks];
+  T(g,acksTxt,xB1+10,by+6,{w:700,mw:xB2-xB1-14});const repl=s.req.some(r=>r.st==='repl')&&c.acks==='all';
+  for(let i=0;i<2;i++){const fx=xB1+10+i*(fw+10);R(g,fx,by+20,fw,34,6,C.panel,repl?C.ink:C.line,repl?2:1);T(g,`Broker ${i+2} · réplica`,fx+fw/2,by+37,{a:'center',s:13,w:600,c:c.acks==='all'?C.ink:C.mute,mw:fw-8});
+   if(repl){const ph=(s.t%250)/250;D(g,fx+fw/2,lerp(bot-10,by+20,ph),3.5,C.hi)}}}
+};
+
+/* =====================================================================
+   LAB 2 — REPLICAÇÃO E CONFIABILIDADE
+   ===================================================================== */
+const repl={
+ id:'replicacao',tab:'Replicação',sub:'cap. 6 e 7',ts:.5,warm:6000,
+ title:'Replicação, ISR e eleição de líder',
+ cap:'Base: capítulo 6 (Replication, high watermark) e capítulo 7 (Reliable Data Delivery: replication factor, unclean leader election, min.insync.replicas).',
+ watch:[
+  'Com <code>acks=all</code>, derrube o líder: um seguidor da ISR assume e nenhum registro confirmado se perde.',
+  'Troque para <code>acks=1</code> e derrube o líder: registros já confirmados que os seguidores ainda não copiaram desaparecem (vermelho).',
+  'RF 3 e <code>min.insync.replicas=2</code>: derrube dois brokers. O produtor passa a receber NotEnoughReplicasException; o tópico vira somente leitura para acks=all.',
+  'Deixe um seguidor lento: depois de <code>replica.lag.time.max.ms</code> ele sai da ISR e o high watermark volta a avançar sem ele.',
+  'Eleição suja: deixe o B2 lento até sair da ISR e derrube os outros. Com <code>unclean.leader.election.enable=false</code> a partição fica offline; com true, o B2 vira líder e o que ele não tinha é perdido.',
+  'Ponha <code>min.insync.replicas</code> maior que o replication factor: nenhuma escrita com acks=all é aceita.'],
+ ctl:[
+  {k:'rate',g:'Cenário',n:'Registros por segundo',t:'r',vals:[1,2,3,5,10],v:3,f:v=>v+' /s'},
+  {k:'replication.factor',g:'Tópico',t:'r',vals:[1,2,3,4,5],v:3,reset:1,h:'Quantas cópias da partição, cada uma num broker diferente. No broker: default.replication.factor.'},
+  {k:'min.insync.replicas',g:'Tópico',t:'r',vals:[1,2,3,4,5],v:2,h:'Com acks=all, o líder só aceita escrita se a ISR tiver pelo menos este número de réplicas.'},
+  {k:'unclean.leader.election.enable',g:'Broker',t:'b',v:false,h:'Permite eleger uma réplica fora de sincronia quando nenhuma in-sync está viva: disponibilidade em troca de perda de dados.'},
+  {k:'replica.lag.time.max.ms',g:'Broker',t:'r',vals:[2000,5000,10000,30000],v:10000,f:fMs,h:'Seguidor que fica este tempo sem alcançar o fim do log do líder sai da ISR. Padrão real: 30 s.'},
+  {k:'acks',g:'Produtor',t:'s',opts:[['1','1'],['all','all']],v:'all',h:'acks=1 confirma quando o líder grava; acks=all espera o high watermark passar do registro.'}],
+ acts(){const out=[];this.s.reps.forEach((r,i)=>{out.push({id:'k'+i,l:(r.up?'Derrubar ':'Religar ')+'B'+r.id,bad:r.up});if(r.up)out.push({id:'s'+i,l:(r.slow?'Normalizar ':'Deixar lento ')+'B'+r.id})});return out},
+ act(id){const s=this.s,i=+id.slice(1),r=s.reps[i];
+  if(id[0]==='k'){if(r.up){r.up=false;ev(`Broker ${r.id} caiu`,'bad');s.det.push({i,at:s.t+1200})}else{r.up=true;r.nf=s.t;ev(`Broker ${r.id} voltou e começa a buscar dados do líder`,'ok')}}
+  else{r.slow=!r.slow;ev(r.slow?`Broker ${r.id} ficou lento (disco/rede)`:`Broker ${r.id} voltou ao normal`,r.slow?'warn':'')}this.dirty=1},
+ reset(){const rf=this.c['replication.factor'];this.s={t:0,reps:Array.from({length:rf},(_,i)=>({id:i+1,up:true,slow:false,log:[],caught:0,nf:0})),leader:0,isr:new Set(Array.from({length:rf},(_,i)=>i)),ep:0,hw:0,off:false,carry:0,n:0,acked:[],lost:new Set,lostList:[],pend:new Map,rej:0,sent:0,det:[],pt:[],flash:0}},
+ leaderLog(){return this.s.reps[this.s.leader].log},
+ checkLost(){const s=this.s,set=new Set(this.leaderLog().map(e=>e.n));let k=0;for(const n of s.acked)if(!set.has(n)&&!s.lost.has(n)){s.lost.add(n);s.lostList.push(n);k++}if(s.lostList.length>40)s.lostList.splice(0,s.lostList.length-40);if(k)ev(`${k} registro(s) já confirmados ao produtor foram perdidos`,'bad')},
+ elect(){const s=this.s,c=this.c,cand=[...s.isr].filter(i=>s.reps[i].up);
+  if(cand.length){s.leader=cand[0];s.ep++;s.off=false;ev(`Controlador elegeu B${s.reps[s.leader].id} (in-sync) como líder, época ${s.ep}`,'ok');this.checkLost();return}
+  const alive=s.reps.map((r,i)=>i).filter(i=>s.reps[i].up);
+  if(c['unclean.leader.election.enable']&&alive.length){const b=alive.reduce((a,i)=>s.reps[i].log.length>s.reps[a].log.length?i:a);s.leader=b;s.isr=new Set([b]);s.ep++;s.off=false;ev(`Eleição suja: B${s.reps[b].id}, fora de sincronia, virou líder (época ${s.ep})`,'bad');this.checkLost();return}
+  if(!s.off)ev('Partição OFFLINE: nenhuma réplica in-sync viva e eleição suja desabilitada','bad');s.off=true},
+ step(dt){const s=this.s,c=this.c;s.t+=dt;const t=s.t,L0=s.reps[s.leader];
+  s.det=s.det.filter(d=>{if(t<d.at)return true;const r=s.reps[d.i];if(r.up)return false;
+   if(s.isr.has(d.i)&&s.isr.size>1){s.isr.delete(d.i);ev(`Controlador tirou B${r.id} da ISR (broker fora do ar)`,'warn')}
+   if(d.i===s.leader&&!s.off){s.isr.delete(d.i);if(!s.isr.size)s.isr.add(d.i);this.elect()}return false});
+  if(s.off){const back=[...s.isr].find(i=>s.reps[i].up);if(back!=null){s.leader=back;s.off=false;s.ep++;ev(`B${s.reps[back].id} (última réplica in-sync) voltou e reassumiu a liderança`,'ok');this.checkLost()}else if(c['unclean.leader.election.enable']&&s.reps.some(r=>r.up))this.elect()}
+  s.carry+=c.rate*dt/1000;
+  while(s.carry>=1){s.carry--;s.n++;s.sent++;const n=s.n;
+   if(s.off||!s.reps[s.leader].up){s.rej++;s.pt.push({k:'rej',t0:t});evT('nl','Produtor: LeaderNotAvailable — partição sem líder','bad');continue}
+   if(c.acks==='all'&&s.isr.size<c['min.insync.replicas']){s.rej++;s.pt.push({k:'rej',t0:t});evT('ner',`NotEnoughReplicasException: ISR com ${s.isr.size}, min.insync.replicas = ${c['min.insync.replicas']}`,'bad');continue}
+   const lg=this.leaderLog();lg.push({n,ep:s.ep});s.pt.push({k:'w',t0:t});
+   if(c.acks==='1')s.acked.push(n);else s.pend.set(n,lg.length-1)}
+  const L=s.reps[s.leader],lg=L.log;
+  s.reps.forEach((r,i)=>{if(i===s.leader||!r.up||s.off||!L.up)return;if(t<r.nf)return;r.nf=t+(r.slow?2600:900);
+   let k=0;while(k<r.log.length&&k<lg.length&&r.log[k].n===lg[k].n&&r.log[k].ep===lg[k].ep)k++;
+   if(r.log.length>k){const cut=r.log.length-k;r.log.length=k;ev(`B${r.id} truncou ${cut} registro(s) divergentes do líder`,'warn')}
+   const take=r.slow?1:1e9;for(let j=k;j<lg.length&&j<k+take;j++)r.log.push(lg[j]);
+   if(r.log.length===lg.length)r.caught=t;s.pt.push({k:'f',i,t0:t})});
+  L.caught=t;
+  for(const i of [...s.isr]){if(i===s.leader)continue;const r=s.reps[i];if(!r.up)continue;if(t-r.caught>c['replica.lag.time.max.ms']){s.isr.delete(i);ev(`B${r.id} ficou mais de ${fMs(c['replica.lag.time.max.ms'])} atrás e saiu da ISR`,'warn')}}
+  s.reps.forEach((r,i)=>{if(!s.isr.has(i)&&r.up&&!s.off&&r.log.length>=lg.length&&t-r.caught<50){s.isr.add(i);ev(`B${r.id} alcançou o líder e voltou à ISR`,'ok')}});
+  if(!s.off){let hw=lg.length;for(const i of s.isr)hw=Math.min(hw,s.reps[i].log.length);s.hw=hw}
+  for(const [n,off] of s.pend){if(this.leaderLog()[off]?.n!==n){s.pend.delete(n);continue}if(off<s.hw){s.pend.delete(n);s.acked.push(n)}}
+  if(s.acked.length>4000)s.acked.splice(0,2000);
+  s.pt=s.pt.filter(p=>t-p.t0<500)},
+ metrics(){const s=this.s,L=s.reps[s.leader];return[
+  ['Estado',s.off?'offline':'online',s.off?'bad':''],['Líder',s.off?'—':'B'+L.id+' · ép. '+s.ep],['ISR',s.off?'—':'{'+[...s.isr].map(i=>s.reps[i].id).sort().join(',')+'}',s.isr.size<this.c['min.insync.replicas']?'warn':''],
+  ['High watermark',fN(s.hw)],['Confirmados',fN(s.acked.length)],['Rejeitados',fN(s.rej),s.rej?'warn':''],['Perdidos após ack',fN(s.lost.size),s.lost.size?'bad':'']]},
+ draw(g,W,H){const s=this.s,c=this.c,m=16,rf=s.reps.length,t=s.t;const top=92,rh=Math.min(96,(H-top-80)/rf),lx=m,lw=190,x0=lx+lw+14,x1=W-m-10;
+  R(g,m,14,150,46,8,C.ink);T(g,'Produtor',m+12,30,{w:700,c:C.bg});T(g,'acks='+c.acks,m+12,47,{c:C.bg,s:13});
+  const st=s.off?'Partição OFFLINE':`Líder B${s.reps[s.leader].id} · época ${s.ep} · ISR {${[...s.isr].map(i=>s.reps[i].id).sort().join(', ')}}`;
+  T(g,st,m+168,30,{w:700,s:16,c:s.off?C.red:C.ink,mw:W-m-180});T(g,`min.insync.replicas = ${c['min.insync.replicas']} · unclean = ${c['unclean.leader.election.enable']}`,m+168,50,{c:C.mute,mw:W-m-180});
+  const cs=26,cols=Math.max(4,Math.floor((x1-x0)/(cs+3))),maxLen=Math.max(...s.reps.map(r=>r.log.length)),base=Math.max(0,maxLen-cols+3);const X=o=>x0+(o-base)*(cs+3);
+  s.reps.forEach((r,i)=>{const y=top+i*rh,cy=y+rh/2,isL=i===s.leader&&!s.off,inI=s.isr.has(i);
+   R(g,m,y+3,W-2*m,rh-6,10,isL?ca(C.hi,.1):C.soft,isL?C.hi:null,1.5);
+   T(g,'Broker '+r.id,lx+12,cy-11,{w:700,s:15,c:r.up?C.ink:C.mute});
+   const tags=[];if(!r.up)tags.push(['fora do ar',C.red]);else{if(isL)tags.push(['LÍDER',C.hi]);else tags.push(['seguidor',C.mute]);tags.push(inI?['na ISR',C.ok]:['fora da ISR',C.warn]);if(r.slow)tags.push(['lento',C.warn])}
+   let tx=lx+12;for(const [txt,col] of tags){g.font=`700 12px ${FONT}`;const w=g.measureText(txt).width+12;R(g,tx,cy+3,w,19,9,col);T(g,txt,tx+6,cy+13,{s:12,w:700,c:'#fff'});tx+=w+5}
+   const vis=r.log.slice(base);vis.forEach((e,j)=>{const o=base+j,cx=X(o),yy=cy-cs/2,lost=s.lost.has(e.n),acked=!lost&&(c.acks==='1'||o<s.hw);
+    let f=lost?C.red:o<s.hw?C.hi:ca(C.hi,.35);if(!r.up)f=ca(C.mute,.4);R(g,cx,yy,cs,cs,4,f);T(g,String(e.n%1000),cx+cs/2,cy+.5,{a:'center',s:e.n>99?9.5:11,w:700,c:'#fff'})});
+   if(r.up&&!isL)T(g,'LEO '+r.log.length,Math.min(X(r.log.length)+4,x1-40),cy-cs/2-7,{s:12,c:C.mute});
+   if(!r.up){L(g,x0,cy,x1,cy,ca(C.red,.5),1,[5,5])}});
+  const hx=X(s.hw)-1.5;if(hx>=x0-2&&!s.off){L(g,hx,top-8,hx,top+rf*rh,C.red,2,[6,4]);T(g,'high watermark '+s.hw,hx-6,top-12,{a:'right',w:700,c:C.red,s:13})}
+  for(const p of s.pt){const pr=(t-p.t0)/(p.k==='f'?400:300);if(p.k==='w'||p.k==='rej'){const ty=top+s.leader*rh+rh/2,tx2=p.k==='rej'?m+250:Math.min(X(this.leaderLog().length),x1);const x=lerp(m+150,tx2,pr),y=lerp(60,ty,pr);D(g,x,y,5,p.k==='rej'?C.red:C.ink)}
+   else{const fy=top+s.leader*rh+rh/2,ty=top+p.i*rh+rh/2,x=Math.min(x1-6,X(this.leaderLog().length)+10);D(g,x+6,lerp(fy,ty,pr),3.5,C.ok)}}
+  const ly=top+rf*rh+16;T(g,'Confirmados ao produtor e perdidos:',m,ly+8,{w:700});
+  if(!s.lostList.length)T(g,'nenhum',m+250,ly+8,{c:C.mute});else s.lostList.slice(-Math.floor((W-m-260)/27)).forEach((n,i)=>{R(g,m+250+i*27,ly-4,24,24,4,C.red);T(g,String(n%1000),m+262+i*27,ly+8.5,{a:'center',s:n>99?9.5:11,w:700,c:'#fff'})});
+  T(g,'Azul forte: abaixo do high watermark, visível aos consumidores · azul claro: ainda não replicado em toda a ISR · vermelho: perdido',m,ly+36,{c:C.mute,s:12,mw:W-2*m})}
+};
+
+/* =====================================================================
+   LAB 3 — ARMAZENAMENTO: SEGMENTOS, RETENÇÃO E COMPACTAÇÃO
+   ===================================================================== */
+const KEYS='ABCDEFGHIJKL';
+const stor={
+ id:'armazenamento',tab:'Armazenamento',sub:'cap. 2 e 6',ts:.8,warm:24000,
+ title:'Segmentos, retenção e compactação',
+ cap:'Base: capítulo 2 (Topic Defaults: log.retention.*, log.segment.bytes, log.roll.ms) e capítulo 6 (Physical Storage, Compaction, Deleted Events).',
+ watch:[
+  'Com <code>delete</code>, segmentos inteiros somem quando o registro mais novo deles passa de <code>log.retention.ms</code>. O segmento ativo nunca é apagado.',
+  'Aumente <code>log.segment.bytes</code>: os segmentos demoram mais a fechar e os dados ficam além da retenção configurada.',
+  'Defina <code>log.retention.bytes</code>: os segmentos mais antigos saem assim que o log passa do limite, o que vier primeiro entre tempo e tamanho.',
+  'Com <code>compact</code>, só o último valor de cada chave sobrevive. O estado reconstruído à direita não muda enquanto o log encolhe.',
+  'Baixe <code>min.cleanable.dirty.ratio</code> para 10%: a limpeza roda o tempo todo. Em 90% sobram muitas versões antigas.',
+  'Tombstones (∅) apagam a chave no estado e desaparecem do log após <code>delete.retention.ms</code>.',
+  'Com <code>min.compaction.lag.ms</code> alto, os registros recentes ficam intocados mesmo com o ratio acima do limite.'],
+ ctl:[
+  {k:'rate',g:'Cenário',n:'Registros por segundo (1 KB cada)',t:'r',vals:[1,2,4,6,10],v:4,f:v=>v+' /s'},
+  {k:'keys',g:'Cenário',n:'Chaves distintas',t:'r',vals:[3,4,6,8,12],v:6},
+  {k:'tomb',g:'Cenário',n:'Registros tombstone (valor null)',t:'r',vals:[0,5,10,20,30],v:5,f:v=>v+'%'},
+  {k:'cleanup.policy',g:'Tópico',t:'s',opts:[['delete','delete'],['compact','compact'],['compact,delete','compact,delete']],v:'delete',h:'delete apaga segmentos antigos por tempo ou tamanho; compact mantém o último valor de cada chave; juntos, fazem os dois.'},
+  {k:'log.segment.bytes',g:'Broker',t:'r',vals:[4096,8192,16384,32768],v:8192,f:v=>fB(v)+' ≈ '+v/1024+' reg.',h:'Tamanho em que o segmento ativo é fechado. Padrão real: 1 GB.'},
+  {k:'log.roll.ms',g:'Broker',t:'r',vals:[5000,10000,20000,60000,Infinity],v:Infinity,f:v=>v===Infinity?'não definido':fMs(v),h:'Fecha o segmento ativo após este tempo mesmo sem encher. Útil para tópicos de pouco tráfego.',ser:v=>v===Infinity?'# log.roll.ms não definido (log.roll.hours=168)':'log.roll.ms='+v},
+  {k:'log.retention.ms',g:'Broker',t:'r',vals:[10000,20000,30000,60000,120000,Infinity],v:30000,f:v=>v===Infinity?'-1 (infinito)':fMs(v),h:'Por quanto tempo manter dados, pelo timestamp mais novo de cada segmento fechado. Padrão real: 7 dias.',ser:v=>'log.retention.ms='+(v===Infinity?-1:v)},
+  {k:'log.retention.bytes',g:'Broker',t:'r',vals:[-1,16384,32768,65536],v:-1,f:fB,h:'Limite de tamanho por partição.'},
+  {k:'min.cleanable.dirty.ratio',g:'Tópico',t:'r',vals:[.1,.25,.5,.75,.9],v:.5,f:v=>Math.round(v*100)+'%',h:'A compactação roda quando a parte ainda não compactada passa desta fração do log.'},
+  {k:'delete.retention.ms',g:'Tópico',t:'r',vals:[2000,5000,10000,30000],v:10000,f:fMs,h:'Quanto tempo o tombstone continua no log depois da compactação. Padrão real: 24 h.'},
+  {k:'min.compaction.lag.ms',g:'Tópico',t:'r',vals:[0,5000,10000,20000],v:0,f:fMs,h:'Idade mínima para um registro poder ser compactado.'}],
+ acts(){return[{id:'burst',l:'Rajada de 20 registros'},{id:'tomb',l:'Tombstone para a chave A',bad:1}]},
+ act(id){if(id==='burst'){for(let i=0;i<20;i++)this.add();ev('Rajada de 20 registros gravada')}if(id==='tomb'){this.add(0,true);ev('Tombstone (A → null) gravado','warn')}},
+ reset(){this.s={t:0,segs:[{base:0,msgs:[],t0:0}],off:0,ver:{},carry:0,delR:0,delC:0,passes:0,clean:0,ratio:0,chk:0}},
+ add(k,tomb){const s=this.s,c=this.c;if(k==null)k=Math.floor(rnd()*c.keys);if(tomb==null)tomb=rnd()*100<c.tomb;s.ver[k]=(s.ver[k]||0)+1;
+  let a=s.segs[s.segs.length-1];const live=a.msgs.filter(m=>!m.gone).length;
+  if(live*1024>=c['log.segment.bytes']||(c['log.roll.ms']!==Infinity&&s.t-a.t0>=c['log.roll.ms']&&live)){a.closed=true;a={base:s.off,msgs:[],t0:s.t};s.segs.push(a)}
+  a.msgs.push({off:s.off++,k,v:s.ver[k],ts:s.t,tomb})},
+ alive(seg){return seg.msgs.filter(m=>!m.gone)},
+ step(dt){const s=this.s,c=this.c,pol=c['cleanup.policy'];s.t+=dt;const t=s.t;s.carry+=c.rate*dt/1000;while(s.carry>=1){s.carry--;this.add()}
+  if(c['log.roll.ms']!==Infinity){const a=s.segs[s.segs.length-1];if(this.alive(a).length&&t-a.t0>=c['log.roll.ms']){a.closed=true;s.segs.push({base:s.off,msgs:[],t0:t});evT('roll','log.roll.ms atingido: segmento ativo fechado por tempo')}}
+  if(t-s.chk>=1000){s.chk=t;const closed=s.segs.slice(0,-1).filter(x=>!x.gone);
+   if(pol.includes('delete')){for(const sg of closed){const al=this.alive(sg);const newest=al.length?Math.max(...al.map(m=>m.ts)):sg.t0;if(t-newest>c['log.retention.ms']){sg.gone=t;s.delR+=al.length;evT('ret',`Segmento ${String(sg.base).padStart(20,'0')}.log apagado: registro mais novo passou de log.retention.ms`,'warn')}else break}
+    if(c['log.retention.bytes']>0){let tot=s.segs.filter(x=>!x.gone).reduce((a,x)=>a+this.alive(x).length*1024,0);for(const sg of s.segs.slice(0,-1)){if(sg.gone)continue;const sz=this.alive(sg).length*1024;if(tot-sz>=c['log.retention.bytes']){sg.gone=t;tot-=sz;s.delR+=sz/1024;evT('retb','Segmento mais antigo apagado: log passou de log.retention.bytes','warn')}else break}}}
+   if(pol.includes('compact')){const cl=s.segs.slice(0,-1).filter(x=>!x.gone),msgs=cl.flatMap(x=>this.alive(x));
+    let end=s.segs[s.segs.length-1].base;for(const m of msgs)if(t-m.ts<c['min.compaction.lag.ms']){end=Math.min(end,m.off);break}
+    const dirty=msgs.filter(m=>m.off>=s.clean&&m.off<end).length;s.ratio=msgs.length?dirty/msgs.length:0;
+    let tombDue=msgs.some(m=>m.tomb&&m.cAt!=null&&t-m.cAt>c['delete.retention.ms']);
+    if((dirty&&s.ratio>=c['min.cleanable.dirty.ratio'])||tombDue){const last={};for(const m of msgs)if(m.off<end)last[m.k]=m.off;let rm=0;
+     for(const m of msgs){if(m.off>=end)continue;if(last[m.k]>m.off){m.gone=t;rm++}else if(m.tomb){if(m.cAt==null)m.cAt=t;else if(t-m.cAt>c['delete.retention.ms']){m.gone=t;rm++}}}
+     s.clean=Math.max(s.clean,end);s.delC+=rm;s.passes++;cl.forEach(x=>{if(x.base<end)x.cleaned=true});
+     if(rm)ev(`Compactação: ${rm} registro(s) removidos (dirty ratio ${Math.round(s.ratio*100)}% ≥ ${Math.round(c['min.cleanable.dirty.ratio']*100)}%)`,'ok')}}}
+  for(const sg of s.segs)sg.msgs=sg.msgs.filter(m=>!(m.gone&&t-m.gone>900));
+  s.segs=s.segs.filter((sg,i)=>i===s.segs.length-1||!(sg.gone&&t-sg.gone>900)&&!(sg.msgs.length===0&&sg.closed));
+  if(pol.includes('compact'))for(let i=0;i<s.segs.length-2;i++){const a=s.segs[i],b=s.segs[i+1];if(a.cleaned&&b.cleaned&&!a.gone&&!b.gone&&!a.msgs.some(m=>m.gone)&&!b.msgs.some(m=>m.gone)&&(a.msgs.length+b.msgs.length)*1024<=c['log.segment.bytes']){a.msgs=a.msgs.concat(b.msgs);s.segs.splice(i+1,1);i--}}},
+ state(){const st={};for(const sg of this.s.segs)if(!sg.gone)for(const m of sg.msgs)if(!m.gone)st[m.k]=m;return st},
+ metrics(){const s=this.s,segs=s.segs.filter(x=>!x.gone),all=segs.flatMap(x=>this.alive(x)),start=all.length?all[0].off:s.off;return[
+  ['Início do log',fN(start)],['Próximo offset',fN(s.off)],['Segmentos',fN(segs.length)],['Tamanho',fN(all.length)+' KB'],['Apagados por retenção',fN(s.delR),s.delR?'warn':''],['Removidos na compactação',fN(s.delC)],['Dirty ratio',this.c['cleanup.policy'].includes('compact')?Math.round(s.ratio*100)+'%':'–']]},
+ draw(g,W,H){const s=this.s,c=this.c,m=16,t=s.t,split=Math.round(W*.68),cs=24,gap=3,cap=c['log.segment.bytes']/1024,gc=Math.min(cap,8),gr=Math.ceil(cap/gc);
+  const sw=gc*(cs+gap)+14,shh=gr*(cs+gap)+42,perRow=Math.max(1,Math.floor((split-m-8)/(sw+10))),maxRows=Math.max(1,Math.floor((H-70)/(shh+12)));
+  T(g,'Partição 0 · segmentos em disco',m,22,{w:700,s:14});T(g,'mais antigo → mais novo (segmento ativo por último)',m,41,{c:C.mute,mw:split-m-10});
+  let segs=s.segs;const hidden=Math.max(0,segs.length-perRow*maxRows);segs=segs.slice(hidden);const pol=c['cleanup.policy'];
+  segs.forEach((sg,i)=>{const x=m+(i%perRow)*(sw+10),y=58+Math.floor(i/perRow)*(shh+12),act=sg===s.segs[s.segs.length-1];
+   g.globalAlpha=sg.gone?Math.max(0,1-(t-sg.gone)/900):1;
+   R(g,x,y,sw,shh,8,act?ca(C.hi,.1):C.soft,act?C.hi:C.line,act?2:1);
+   T(g,(act?'ativo · ':'')+'…'+String(sg.base).padStart(8,'0')+'.log',x+8,y+13,{s:12,w:600,f:'"JetBrains Mono",monospace',c:act?C.hi:C.ink,mw:sw-14});
+   sg.msgs.forEach((mm,j)=>{if(j>=gc*gr)return;const cx=x+7+(j%gc)*(cs+gap),cy=y+26+Math.floor(j/gc)*(cs+gap);g.globalAlpha=(sg.gone?Math.max(0,1-(t-sg.gone)/900):1)*(mm.gone?Math.max(0,1-(t-mm.gone)/900):1);
+    if(mm.tomb){R(g,cx,cy,cs,cs,4,C.ink);T(g,KEYS[mm.k]+'∅',cx+cs/2,cy+cs/2+.5,{a:'center',s:10.5,w:700,c:C.bg})}
+    else{R(g,cx,cy,cs,cs,4,KC[mm.k%8]);T(g,KEYS[mm.k]+mm.v%100,cx+cs/2,cy+cs/2+.5,{a:'center',s:mm.v>9?9.5:11,w:700,c:'#fff'})}
+    if(mm.gone){L(g,cx+2,cy+2,cx+cs-2,cy+cs-2,C.red,2)}});
+   g.globalAlpha=1;
+   if(pol.includes('delete')&&!act&&c['log.retention.ms']!==Infinity){const al=this.alive(sg),nw=al.length?Math.max(...al.map(z=>z.ts)):sg.t0,f=(t-nw)/c['log.retention.ms'];meter(g,x+7,y+shh-11,sw-14,6,f,f>.8?C.red:C.mute)}
+   else if(pol.includes('compact')&&!act){T(g,sg.base<s.clean?'limpo':'sujo',x+sw-8,y+shh-9,{a:'right',s:12,c:sg.base<s.clean?C.ok:C.warn,w:600})}});
+  if(hidden)T(g,`+${hidden} segmentos mais antigos fora da tela`,m,H-14,{c:C.mute});
+  const rx=split+14,rw=W-m-rx;R(g,split,14,1,H-28,0,C.line);
+  let y=26;if(pol.includes('compact')){T(g,'Dirty ratio',rx,y,{w:700,s:14});T(g,Math.round(s.ratio*100)+'%',rx+rw,y,{a:'right',w:700,s:14,c:s.ratio>=c['min.cleanable.dirty.ratio']?C.warn:C.ink});
+   meter(g,rx,y+14,rw,12,s.ratio,C.warn);const tx=rx+rw*c['min.cleanable.dirty.ratio'];L(g,tx,y+8,tx,y+32,C.ink,2);T(g,'limpa ao passar daqui',Math.min(tx,rx+rw-120),y+44,{s:12,c:C.mute,mw:rw});y+=66}
+  else{T(g,'Retenção',rx,y,{w:700,s:14});const segs2=s.segs.filter(x=>!x.gone),all=segs2.flatMap(x=>this.alive(x)),old=all.length?t-all[0].ts:0;
+   T(g,`registro mais antigo: ${fMs(Math.round(old/100)*100)}`,rx,y+20,{c:C.mute,mw:rw});T(g,`limite: ${c['log.retention.ms']===Infinity?'∞':fMs(c['log.retention.ms'])}${c['log.retention.bytes']>0?' ou '+fB(c['log.retention.bytes']):''}`,rx,y+38,{c:C.mute,mw:rw});y+=66}
+  T(g,'Estado reconstruído',rx,y,{w:700,s:14});T(g,'consumidor lendo desde o início',rx,y+18,{c:C.mute,s:12,mw:rw});y+=36;
+  const st=this.state(),rowH=Math.min(26,(H-y-16)/c.keys);
+  for(let k=0;k<c.keys;k++){const e=st[k],yy=y+k*rowH;R(g,rx,yy,22,rowH-4,4,KC[k%8]);T(g,KEYS[k],rx+11,yy+(rowH-4)/2+.5,{a:'center',w:700,c:'#fff',s:12});
+   T(g,!e?'(sem valor)':e.tomb?'apagada (tombstone)':`valor v${e.v} · offset ${e.off}`,rx+30,yy+(rowH-4)/2,{c:!e||e.tomb?C.mute:C.ink,s:13,mw:rw-30})}}
+};
+
+/* =====================================================================
+   LAB 4 — CONSUMIDOR E GRUPO
+   ===================================================================== */
+const STRN={range:'Range',roundrobin:'RoundRobin',sticky:'Sticky',coop:'CooperativeSticky'};
+function assign(st,ids,parts,prev){const N=parts.length,Cn=ids.length,out=new Array(N).fill(null);if(!Cn)return out;
+ if(st==='range'){for(const tp of [...new Set(parts.map(p=>p.tp))]){const ix=parts.map((p,i)=>p.tp===tp?i:-1).filter(i=>i>=0),n=Math.floor(ix.length/Cn),x=ix.length%Cn;let k=0;ids.forEach((id,j)=>{for(let q=0;q<n+(j<x?1:0);q++)out[ix[k++]]=id})}}
+ else if(st==='roundrobin')parts.forEach((p,i)=>out[i]=ids[i%Cn]);
+ else{const base=Math.floor(N/Cn),ex=N%Cn,cnt={},pc={},lim={};ids.forEach(id=>{cnt[id]=0;pc[id]=prev.filter(o=>o===id).length});
+  [...ids].sort((a,b)=>pc[b]-pc[a]||a-b).forEach((id,j)=>lim[id]=base+(j<ex?1:0));
+  prev.forEach((o,i)=>{if(o!=null&&cnt[o]!=null&&cnt[o]<lim[o]){out[i]=o;cnt[o]++}});
+  out.forEach((o,i)=>{if(o==null){const id=ids.reduce((a,b)=>(lim[b]-cnt[b])>(lim[a]-cnt[a])?b:a);out[i]=id;cnt[id]++}})}
+ return out}
+const cons={
+ id:'consumidor',tab:'Consumidor',sub:'cap. 4',ts:.5,warm:9000,
+ title:'Grupo de consumidores, rebalanceamento e commits',
+ cap:'Base: capítulo 4 (Kafka Consumers: grupos, rebalanceamento, membros estáticos, configurações, commits e offsets).',
+ watch:[
+  'Clique “+ consumidor”. Com Range, RoundRobin ou Sticky (eager) todos param durante o rebalanceamento: veja “Tempo parado”. Com CooperativeSticky só as partições que trocam de dono param.',
+  'Dois tópicos e Range com 4 consumidores: os primeiros recebem uma partição a mais de cada tópico. RoundRobin e Sticky equilibram.',
+  'Derrube um consumidor: o coordenador só percebe depois de <code>session.timeout.ms</code> e, até lá, as partições dele acumulam lag.',
+  'Processamento de 1 s por registro, <code>max.poll.records=500</code> e <code>max.poll.interval.ms=30 s</code>: o consumidor é expulso, volta e é expulso de novo. Baixe <code>max.poll.records</code> para 10.',
+  'Com auto-commit a cada 5 s, derrube um consumidor: o novo dono reprocessa tudo desde o último commit (“Reprocessados”). Desligue o auto-commit para fazer commitSync() a cada lote.',
+  '“Novo group.id” com <code>earliest</code> reprocessa o histórico; com <code>latest</code> pula o que estava pendente; com <code>none</code> o consumidor para com erro.',
+  'Ligue <code>group.instance.id</code> e clique “Reiniciar”: se voltar antes da session timeout, recebe as mesmas partições sem rebalanceamento.',
+  'Tráfego baixo e <code>fetch.min.bytes</code> 10 KB: cada fetch espera até <code>fetch.max.wait.ms</code>, menos requisições e mais latência.'],
+ ctl:[
+  {k:'topics',g:'Cenário',n:'Tópicos assinados',t:'s',opts:[['1','1 tópico'],['2','2 tópicos']],v:'1',reset:1},
+  {k:'parts',g:'Cenário',n:'Partições por tópico',t:'r',vals:[1,2,3,4,6,8],v:6,reset:1},
+  {k:'rate',g:'Cenário',n:'Registros produzidos por segundo',t:'r',vals:[1,5,10,20,50,100],v:20,f:v=>v+' /s'},
+  {k:'proc',g:'Cenário',n:'Processamento por registro',t:'r',vals:[1,5,20,50,100,500,1000,2000],v:20,f:fMs},
+  {k:'partition.assignment.strategy',g:'Consumidor',t:'s',opts:[['range','Range'],['roundrobin','RoundRobin'],['sticky','Sticky'],['coop','Cooperative']],v:'range',h:'Range: faixas contíguas por tópico. RoundRobin: uma a uma. Sticky: equilibra movendo o mínimo. CooperativeSticky: como Sticky, mas rebalanceia de forma incremental.',ser:v=>'partition.assignment.strategy=org.apache.kafka.clients.consumer.'+{range:'RangeAssignor',roundrobin:'RoundRobinAssignor',sticky:'StickyAssignor',coop:'CooperativeStickyAssignor'}[v]},
+  {k:'session.timeout.ms',g:'Consumidor',t:'r',vals:[3000,6000,10000,20000,45000],v:10000,f:fMs,h:'Tempo sem heartbeat até o coordenador declarar o consumidor morto. 10 s no livro; 45 s desde o Kafka 3.0.'},
+  {k:'heartbeat.interval.ms',g:'Consumidor',t:'r',vals:[1000,3000,5000,10000,15000],v:3000,f:fMs,h:'Frequência dos heartbeats da thread de fundo. Costuma ser 1/3 da session timeout.'},
+  {k:'max.poll.interval.ms',g:'Consumidor',t:'r',vals:[5000,10000,30000,60000,300000],v:300000,f:fMs,h:'Tempo máximo entre chamadas de poll(). Processar além disso tira o consumidor do grupo.'},
+  {k:'max.poll.records',g:'Consumidor',t:'r',vals:[1,10,50,100,500],v:500,h:'Máximo de registros devolvidos por um poll().'},
+  {k:'fetch.min.bytes',g:'Consumidor',t:'r',vals:[1,1024,10240,102400],v:1,f:fB,h:'O broker segura a resposta do fetch até ter este volume (aqui, 1 registro = 1 KB)…'},
+  {k:'fetch.max.wait.ms',g:'Consumidor',t:'r',vals:[0,100,500,1000,2000],v:500,f:fMs,h:'…ou até este tempo passar.'},
+  {k:'enable.auto.commit',g:'Consumidor',t:'b',v:true,h:'Confirma offsets automaticamente dentro do poll(). Desligado, aqui o consumidor faz commitSync() após cada lote.'},
+  {k:'auto.commit.interval.ms',g:'Consumidor',t:'r',vals:[1000,5000,10000,20000],v:5000,f:fMs,h:'Intervalo do auto-commit. Maior = mais reprocessamento após uma falha.'},
+  {k:'auto.offset.reset',g:'Consumidor',t:'s',opts:[['latest','latest'],['earliest','earliest'],['none','none']],v:'latest',h:'O que fazer quando o grupo não tem offset confirmado para a partição.',on(){this.s.cons.forEach(x=>{if(x.mode==='err'){x.mode='idle';x.asg.slice().forEach(i=>this.give(i,x.id))}})}},
+  {k:'group.instance.id',g:'Consumidor',t:'b',v:false,h:'Membro estático: ao reiniciar recebe as mesmas partições, sem rebalanceamento, se voltar antes da session timeout.',ser:v=>v?'group.instance.id=consumidor-1':'# group.instance.id não definido'}],
+ acts(){const s=this.s,out=[{id:'add',l:'+ consumidor',dis:s.cons.filter(x=>x.st!=='dead').length>=6},{id:'rm',l:'− consumidor (close())'},{id:'ng',l:'Novo group.id',bad:1}];
+  for(const x of s.cons)if(x.st==='up')out.push({id:'k'+x.id,l:'Derrubar '+x.nm,bad:1},{id:'r'+x.id,l:'Reiniciar '+x.nm},{id:'p'+x.id,l:'Pausa de 40 s em '+x.nm});return out},
+ act(id){const s=this.s,c=this.c,x=s.cons.find(z=>z.id===+id.slice(1));
+  if(id==='add')this.addC();
+  else if(id==='rm'){const y=[...s.cons].reverse().find(z=>z.st==='up');if(y){if(c['enable.auto.commit'])this.commit(y,'commit no close()');this.revoke(y);y.member=false;s.cons.splice(s.cons.indexOf(y),1);ev(`${y.nm} chamou close(): LeaveGroup enviado`);this.rebal(`${y.nm} saiu do grupo`)}}
+  else if(id==='ng'){s.parts.forEach(p=>p.com=null);s.cons.forEach(z=>{z.pos={};if(z.st==='up'&&z.mode!=='join')z.asg.slice().forEach(i=>this.give(i,z.id))});ev(`Novo group.id: nenhum offset confirmado → auto.offset.reset=${c['auto.offset.reset']}`,'warn')}
+  else if(x&&id[0]==='k'){x.st='dead';x.mode='dead';ev(`${x.nm} travou (kill -9): sem LeaveGroup, sem heartbeats`,'bad')}
+  else if(x&&id[0]==='r'){x.st='down';x.mode='down';x.backAt=s.t+6000;x.b=null;
+   if(c['group.instance.id'])ev(`${x.nm} reiniciando. Membro estático: o coordenador espera session.timeout.ms antes de rebalancear`);
+   else{if(c['enable.auto.commit'])this.commit(x,'commit no close()');this.revoke(x);x.member=false;ev(`${x.nm} reiniciando: close() envia LeaveGroup`);this.rebal(`${x.nm} saiu para reiniciar`)}}
+  else if(x&&id[0]==='p'){x.prev=x.b?'proc':'idle';x.mode='stall';x.stallUntil=s.t+40000;ev(`${x.nm} entrou numa pausa de 40 s (GC ou chamada externa lenta)`,'warn')}
+  this.dirty=1},
+ reset(){const c=this.c,parts=[];for(let ti=0;ti<+c.topics;ti++)for(let p=0;p<c.parts;p++)parts.push({nm:(ti?'B':'A')+'-'+p,tp:ti,leo:40,com:40,owner:null,pend:null,done:40});
+  this.s={t:0,parts,cons:[],gen:0,rb:null,carry:0,rr:0,proc:0,dup:0,skip:0,rebal:0,stop:0,nid:0,pw:[],fw:[],hbp:[]};for(let i=0;i<3;i++)this.addC()},
+ addC(){const s=this.s;if(s.cons.filter(x=>x.st!=='dead').length>=6)return;const id=++s.nid;
+  s.cons.push({id,nm:'C'+id,col:KC[(id-1)%8],st:'up',member:true,asg:[],pos:{},mode:'idle',b:null,fs:0,lastPoll:s.t,hbNext:s.t,hbAt:s.t,lastCommit:s.t,kicked:false});this.rebal(`C${id} entrou no grupo (JoinGroup)`)},
+ byId(id){return this.s.cons.find(x=>x.id===id)},
+ rebal(why){const s=this.s;if(s.rb&&s.rb.ph==='join'){ev('Rebalanceamento em andamento também cobre: '+why);return}s.rb={ph:'join',t0:s.t,joined:new Set,coop:this.c['partition.assignment.strategy']==='coop'};s.rebal++;ev('Rebalanceamento: '+why,'warn')},
+ commit(x,how){const s=this.s;if(!x.member||x.kicked){evT('cf'+x.id,`${x.nm}: CommitFailedException — já não é membro desta geração do grupo`,'bad');return}
+  let any=0;for(const i of x.asg){const p=s.parts[i];if(p.owner===x.id&&x.pos[i]!=null&&p.com!==x.pos[i]){p.com=x.pos[i];any=1}}x.lastCommit=s.t},
+ revoke(x){const s=this.s;for(const i of x.asg){const p=s.parts[i];if(p.owner===x.id)p.owner=null}x.asg=[];x.pos={}},
+ give(i,id){const s=this.s,c=this.c,p=s.parts[i],old=p.owner;
+  if(old!=null&&old!==id){const o=this.byId(old);if(o){o.asg=o.asg.filter(j=>j!==i);delete o.pos[i]}}
+  p.owner=id;p.pend=null;if(id==null)return;const x=this.byId(id);if(!x)return;if(!x.asg.includes(i))x.asg.push(i);
+  if(x.pos[i]!=null)return;let np=p.com;
+  if(np==null){const r=c['auto.offset.reset'];if(r==='none'){x.mode='err';evT('nof'+x.id,`${x.nm}: NoOffsetForPartitionException em ${p.nm} (auto.offset.reset=none)`,'bad');return}np=r==='earliest'?0:p.leo;ev(`${p.nm}: sem offset confirmado → ${r} → começa no offset ${np}`,'warn')}
+  const d=Math.max(0,p.done-np),k=Math.max(0,np-p.done);if(d){s.dup+=d;ev(`${p.nm} → ${x.nm}: ${d} registro(s) serão reprocessados (commit em ${np}, processado até ${p.done})`,'warn')}
+  if(k){s.skip+=k;ev(`${p.nm}: ${k} registro(s) pendentes foram pulados`,'bad')}p.done=Math.max(p.done,np);x.pos[i]=np},
+ finish(){const s=this.s,c=this.c,mem=s.cons.filter(x=>x.member).sort((a,b)=>a.id-b.id),prev=s.parts.map(p=>p.owner),tgt=assign(c['partition.assignment.strategy'],mem.map(x=>x.id),s.parts,prev);s.gen++;
+  const sum=mem.map(x=>`${x.nm}: ${tgt.filter(o=>o===x.id).length}`).join(', ');
+  if(!s.rb.coop){s.cons.forEach(x=>{x.asg=[];x.pos={}});s.parts.forEach((p,i)=>{p.owner=null});s.parts.forEach((p,i)=>this.give(i,tgt[i]));s.rb={ph:'sync',until:s.t+500};ev(`Geração ${s.gen} (${STRN[c['partition.assignment.strategy']]}): ${sum||'sem membros'}`)}
+  else{let moved=0;s.parts.forEach((p,i)=>{const o=prev[i],ow=o!=null&&this.byId(o);if(o!=null&&o!==tgt[i]&&ow&&ow.member){if(c['enable.auto.commit'])this.commit(ow,'commit na revogação');ow.asg=ow.asg.filter(j=>j!==i);delete ow.pos[i];p.owner=null;p.pend=tgt[i];moved++}else if(o!==tgt[i])this.give(i,tgt[i])});
+   ev(`Geração ${s.gen} (CooperativeSticky): ${sum}. ${moved} partição(ões) revogadas; as demais seguiram consumindo`);s.rb=moved?{ph:'coop2',until:s.t+900,coop:true}:null}},
+ step(dt){const s=this.s,c=this.c;s.t+=dt;const t=s.t,N=s.parts.length;
+  s.carry+=c.rate*dt/1000;while(s.carry>=1){s.carry--;s.parts[s.rr++%N].leo++}
+  s.hbp=s.hbp.filter(h=>{if(t-h.t0>=300){const x=this.byId(h.id);if(x)x.hbAt=t;return false}return true});
+  for(const x of s.cons){if(x.member&&t-x.hbAt>c['session.timeout.ms']){x.member=false;if(x.st==='up')x.kicked=true;else x.goneAt=t;ev(`Coordenador: nenhum heartbeat de ${x.nm} em ${fMs(c['session.timeout.ms'])} → removido do grupo`,'bad');this.rebal(`${x.nm} expirou a sessão`);this.dirty=1}}
+  if(s.rb){const rb=s.rb;if(rb.ph==='join'){const mem=s.cons.filter(x=>x.member);if(mem.every(x=>rb.joined.has(x.id)))this.finish();else if(t-rb.t0>c['max.poll.interval.ms']){mem.filter(x=>!rb.joined.has(x.id)).forEach(x=>{x.member=false;if(x.st==='up')x.kicked=true;ev(`${x.nm} não reingressou dentro do rebalance timeout (max.poll.interval.ms)`,'bad')});this.finish()}}
+   else if(rb.ph==='sync'&&t>=rb.until){s.rb=null;s.cons.forEach(x=>{if(x.mode==='join')x.mode='idle'})}
+   else if(rb.ph==='coop2'&&t>=rb.until){s.parts.forEach((p,i)=>{if(p.pend!=null){const id=p.pend;p.pend=null;this.give(i,id)}});s.rb=null;ev('2ª rodada cooperativa: partições revogadas foram atribuídas aos novos donos','ok')}
+   if(s.rb&&!s.rb.coop)s.stop+=dt}
+  s.cons=s.cons.filter(x=>!(x.st==='dead'&&!x.member&&t-x.goneAt>4000));
+  for(const x of s.cons){
+   if(x.st==='down'){if(t>=x.backAt)this.back(x);continue}if(x.st!=='up')continue;
+   if(x.member&&!x.kicked&&t>=x.hbNext){x.hbNext=t+c['heartbeat.interval.ms'];s.hbp.push({id:x.id,t0:t})}
+   if(x.member&&(x.mode==='proc'||x.mode==='stall')&&t-x.lastPoll>c['max.poll.interval.ms']){x.member=false;x.kicked=true;ev(`${x.nm} ficou ${fMs(c['max.poll.interval.ms'])} sem chamar poll() → sai do grupo`,'bad');this.rebal(`${x.nm} excedeu max.poll.interval.ms`);this.dirty=1}
+   if(x.mode==='stall'){if(t<x.stallUntil)continue;x.mode=x.prev}
+   if(x.mode==='proc'){const b=x.b;b.acc+=dt;while(b.acc>=c.proc&&b.i<b.r.length){b.acc-=c.proc;const [i,off]=b.r[b.i++],p=s.parts[i];p.done=Math.max(p.done,off+1);s.proc++;s.pw.push([t,1])}
+    if(b.i>=b.r.length){x.b=null;x.mode='idle';if(!c['enable.auto.commit'])this.commit(x,'commitSync()')}continue}
+   if(x.mode==='join'){x.lastPoll=t;if(!s.rb||(s.rb.ph==='join'&&!s.rb.joined.has(x.id)))x.mode='idle';else continue}if(x.mode==='err')continue;
+   if(x.mode==='idle')this.poll(x);
+   if(x.mode==='fetch'){x.lastPoll=t;const avail=x.asg.reduce((a,i)=>a+Math.max(0,s.parts[i].leo-(x.pos[i]??s.parts[i].leo)),0),minR=Math.max(1,Math.ceil(c['fetch.min.bytes']/1024));
+    if(avail>=minR||t-x.fs>=c['fetch.max.wait.ms']){s.fw.push([t,1]);if(avail>0){let need=c['max.poll.records'];const r=[];const A=x.asg.slice();x.rot=((x.rot||0)+1)%Math.max(1,A.length);
+      for(let q=0;q<A.length&&need>0;q++){const i=A[(q+x.rot)%A.length],p=s.parts[i];if(x.pos[i]==null)continue;const n=Math.min(need,p.leo-x.pos[i]);for(let o=0;o<n;o++)r.push([i,x.pos[i]+o]);x.pos[i]+=n;need-=n}
+      x.b={r,i:0,acc:0};x.mode='proc'}else x.fs=t}}}},
+ poll(x){const s=this.s,c=this.c,t=s.t;x.lastPoll=t;
+  if(x.kicked){x.kicked=false;x.member=true;x.hbAt=t;ev(`${x.nm} chamou poll() de novo e pede para reingressar`,'warn');this.rebal(`${x.nm} reingressou`)}
+  if(c['enable.auto.commit']&&x.member&&t-x.lastCommit>=c['auto.commit.interval.ms'])this.commit(x,'auto-commit');
+  if(s.rb&&s.rb.ph==='join'&&x.member&&!s.rb.joined.has(x.id)){s.rb.joined.add(x.id);if(!s.rb.coop){if(c['enable.auto.commit'])this.commit(x,'commit na revogação');this.revoke(x);x.mode='join';return}}
+  if(s.rb&&!s.rb.coop&&x.member){x.mode='join';return}
+  x.mode='fetch';x.fs=t},
+ back(x){const s=this.s;x.st='up';x.mode='idle';x.hbAt=s.t;x.hbNext=s.t;x.lastPoll=s.t;x.lastCommit=s.t;x.pos={};
+  if(x.member){ev(`${x.nm} voltou como membro estático: mesmas partições, sem rebalanceamento`,'ok');x.asg.slice().forEach(i=>this.give(i,x.id))}
+  else{x.member=true;x.asg=[];this.rebal(`${x.nm} voltou (JoinGroup)`)}this.dirty=1},
+ metrics(){const s=this.s,lag=s.parts.reduce((a,p,i)=>{const o=p.owner!=null&&this.byId(p.owner);const cur=o&&o.pos[i]!=null?o.pos[i]:p.done;return a+(p.leo-cur)},0);return[
+  ['Lag total',fN(lag),lag>200?'warn':''],['Processados/s',fN(win(s.pw,s.t))],['Fetches/s',fN(win(s.fw,s.t))],['Rebalanceamentos',fN(s.rebal)],['Tempo parado (eager)',fMs(Math.round(s.stop/100)*100),s.stop?'warn':''],['Reprocessados',fN(s.dup),s.dup?'bad':''],['Pulados',fN(s.skip),s.skip?'bad':''],['Geração',fN(s.gen)]]},
+ draw(g,W,H){const s=this.s,c=this.c,m=16,t=s.t,xR=Math.round(W*.6),N=s.parts.length,top=52,rh=Math.min(44,(H-top-12)/N);
+  T(g,'Partições',m,20,{w:700,s:14});T(g,'▲ commit · ▍ posição · hachurado = lag',m,39,{c:C.mute,mw:xR-m-10});
+  const x0=m+46,x1=xR-120,chipX=xR-64,chips=[];
+  s.parts.forEach((p,i)=>{const y=top+i*rh,cy=y+rh/2,o=p.owner!=null?this.byId(p.owner):null,col=o?o.col:null,pos=o&&o.pos[i]!=null?o.pos[i]:null,bh=Math.min(16,rh-14);
+   T(g,p.nm,m,cy,{w:700,s:13});let lo=Math.min(p.leo-40,p.com??p.leo,pos??p.leo,p.done);lo=Math.max(0,lo-4);const sp=Math.max(1,p.leo-lo),X=v=>x0+(v-lo)/sp*(x1-x0);
+   R(g,x0,cy-bh/2,x1-x0,bh,4,C.soft,C.line);const cur=pos??p.done;
+   if(col)R(g,x0,cy-bh/2,Math.max(0,X(cur)-x0),bh,4,ha(col,.35));hatch(g,X(Math.min(cur,p.leo)),cy-bh/2,X(p.leo)-X(Math.min(cur,p.leo)),bh,ca(C.mute,.7));
+   if(pos!=null)R(g,X(pos)-2,cy-bh/2-3,4,bh+6,2,col);
+   if(p.com!=null){const cx=X(p.com);g.beginPath();g.moveTo(cx,cy+bh/2+1);g.lineTo(cx-5,cy+bh/2+8);g.lineTo(cx+5,cy+bh/2+8);g.closePath();g.fillStyle=C.ink;g.fill()}
+   const lag=p.leo-cur;T(g,'lag '+fN(lag),x1+8,cy,{s:13,w:600,c:lag>100?C.red:C.ink,mw:chipX-x1-12});
+   if(o){const dead=o.st!=='up'||!o.member;R(g,chipX,cy-11,50,22,11,dead?C.panel:col,col,2);T(g,o.nm,chipX+25,cy+.5,{a:'center',w:700,s:12,c:dead?col:'#fff'});if(dead)L(g,chipX+6,cy,chipX+44,cy,C.red,2);chips.push([chipX+50,cy,o,dead])}
+   else if(p.pend!=null){const po=this.byId(p.pend);R(g,chipX,cy-11,50,22,11,null,po?po.col:C.mute,2,[3,3]);T(g,po?po.nm:'?',chipX+25,cy+.5,{a:'center',w:700,s:12,c:po?po.col:C.mute})}
+   else{R(g,chipX,cy-11,50,22,11,null,C.mute,1.5,[3,3]);T(g,'—',chipX+25,cy+.5,{a:'center',c:C.mute})}});
+  const rx=xR+28,rw=W-m-rx;const rb=s.rb;
+  R(g,rx,12,rw,58,10,rb?ca(C.warn,.14):C.soft,rb?C.warn:C.line,rb?2:1);T(g,`Coordenador do grupo · geração ${s.gen}`,rx+12,30,{w:700,s:14,mw:rw-20});
+  const mem=s.cons.filter(x=>x.member);T(g,!rb?'Stable':rb.ph==='join'?`PreparingRebalance: ${[...rb.joined].filter(id=>mem.some(x=>x.id===id)).length}/${mem.length} reingressaram`:rb.ph==='sync'?'CompletingRebalance (SyncGroup)':'2ª rodada cooperativa',rx+12,51,{c:rb?C.warn:C.ok,w:600,mw:rw-20});
+  const n=Math.max(3,s.cons.length),ch=Math.min(78,(H-86-8)/n-8);const cards={};
+  s.cons.forEach((x,j)=>{const y=86+j*(ch+8);cards[x.id]=y+ch/2;const dead=x.st==='dead',down=x.st==='down';
+   R(g,rx,y,rw,ch,10,C.panel,dead||down?C.mute:x.col,dead||down?1:2,dead||down?[5,4]:null);
+   D(g,rx+16,y+16,7,x.col);T(g,x.nm,rx+28,y+16,{w:700,s:14});
+   const stt=dead?'morto (sem heartbeat)':down?'reiniciando…':!x.member?'fora do grupo':x.mode==='proc'?`processando ${x.b.i}/${x.b.r.length}`:x.mode==='fetch'?'poll(): aguardando fetch':x.mode==='join'?'parado: rebalanceamento':x.mode==='stall'?'pausa longa (sem poll)':x.mode==='err'?'erro: sem offset':'poll()';
+   T(g,stt,rx+64,y+16,{c:dead||x.mode==='err'||!x.member?C.red:x.mode==='join'?C.warn:C.mute,s:13,w:600,mw:rw-72});
+   if(ch>44){const my=y+ch-16,mw2=(rw-36)/2;
+    if(dead){const f=(t-x.hbAt)/c['session.timeout.ms'];meter(g,rx+12,my,rw-24,7,f,C.red);T(g,`sem heartbeat ${fMs(Math.round((t-x.hbAt)/100)*100)} de ${fMs(c['session.timeout.ms'])}`,rx+12,my-10,{s:12,c:C.red,mw:rw-24})}
+    else if(!down){const f1=x.b?x.b.i/x.b.r.length:0,f2=(t-x.lastPoll)/c['max.poll.interval.ms'];meter(g,rx+12,my,mw2,7,f1,x.col);meter(g,rx+24+mw2,my,mw2,7,f2,f2>.7?C.red:C.mute);
+     T(g,'lote',rx+12,my-10,{s:12,c:C.mute});T(g,'desde o último poll',rx+24+mw2,my-10,{s:12,c:f2>.7?C.red:C.mute,mw:mw2})}}});
+  for(const [cx,cy,o,dead] of chips){const ty=cards[o.id];if(ty==null)continue;g.beginPath();g.moveTo(cx,cy);g.bezierCurveTo(cx+18,cy,rx-18,ty,rx,ty);g.strokeStyle=dead?ca(C.mute,.5):ha(o.col,.55);g.lineWidth=1.5;g.setLineDash(dead?[4,4]:[]);g.stroke();g.setLineDash([])}
+  for(const h of s.hbp){const y0=cards[h.id];if(y0==null)continue;const pr=(t-h.t0)/300;D(g,rx+rw-22,lerp(y0-10,70,pr),4,this.byId(h.id)?.col||C.ink)}}
+};
+
+/* =====================================================================
+   LAB 5 — TRANSAÇÕES
+   ===================================================================== */
+const txn={
+ id:'transacoes',tab:'Transações',sub:'cap. 8',ts:.5,warm:12000,
+ title:'Transações e isolation.level',
+ cap:'Base: capítulo 8 (Exactly-Once Semantics: transações, isolation.level, LSO, zumbis e fencing, transaction.timeout.ms).',
+ watch:[
+  'O consumidor A (<code>read_uncommitted</code>) lê tudo até o high watermark, inclusive registros de transações que depois são abortadas: contorno vermelho. O B (<code>read_committed</code>) para no LSO e nunca vê abortados.',
+  'Repare que o B anda atrás do A: tudo depois da primeira transação aberta espera o commit. read_committed troca latência por consistência.',
+  'Ligue o segundo produtor e clique “Travar P1”: a transação aberta de P1 segura o LSO e o B deixa de receber até os commits de P2, até <code>transaction.timeout.ms</code> expirar e o coordenador abortar.',
+  '“Nova instância de P1” simula um zumbi: o coordenador sobe a época, aborta a transação pendente e a instância antiga recebe ProducerFencedException.',
+  'Desligue o <code>transactional.id</code>: sem transações não há o que filtrar e os dois níveis de isolamento veem a mesma coisa.'],
+ ctl:[
+  {k:'rate',g:'Cenário',n:'Registros por segundo (P1)',t:'r',vals:[1,2,3,5,8],v:3,f:v=>v+' /s'},
+  {k:'size',g:'Cenário',n:'Registros por transação',t:'r',vals:[1,3,5,10,20],v:5},
+  {k:'abort',g:'Cenário',n:'Transações abortadas pela aplicação',t:'r',vals:[0,10,30,50,100],v:30,f:v=>v+'%'},
+  {k:'p2',g:'Cenário',n:'Segundo produtor transacional (P2)',t:'b',v:false},
+  {k:'transactional.id',g:'Produtor',t:'b',v:true,h:'Ativa transações: initTransactions() registra o id no coordenador; registros de uma transação ficam visíveis juntos (commit) ou nunca (abort). Liga a idempotência.',ser:v=>v?'transactional.id=pedidos-p1':'# sem transactional.id (apenas idempotente)'},
+  {k:'transaction.timeout.ms',g:'Produtor',t:'r',vals:[3000,5000,10000,30000,60000],v:10000,f:fMs,h:'Transação aberta além disso é abortada pelo coordenador, que cerca o produtor. Padrão real: 60 s.'},
+  {k:'isoA',n:'isolation.level',g:'Consumidor A',t:'s',opts:[['read_uncommitted','read_uncommitted'],['read_committed','read_committed']],v:'read_uncommitted',h:'read_uncommitted (padrão) entrega tudo até o high watermark.',ser:v=>'isolation.level='+v},
+  {k:'isoB',n:'isolation.level',g:'Consumidor B',t:'s',opts:[['read_uncommitted','read_uncommitted'],['read_committed','read_committed']],v:'read_committed',h:'read_committed entrega só até o LSO e esconde registros de transações abortadas.',ser:v=>'isolation.level='+v}],
+ acts(){const p=this.s.pr[0];return[{id:'hang',l:p.hung?'Destravar P1':'Travar P1 no meio da transação',bad:!p.hung},{id:'zomb',l:'Nova instância de P1 (mesmo transactional.id)',bad:1}]},
+ act(id){const s=this.s,p=s.pr[0];
+  if(id==='hang'){p.hung=!p.hung;ev(p.hung?'P1 travou com a transação aberta (GC longo, rede…)':'P1 voltou a responder',p.hung?'bad':'ok')}
+  if(id==='zomb'){if(!this.c['transactional.id']){ev('Sem transactional.id não há fencing: as duas instâncias escreveriam livremente','warn');return}
+   s.zombie={ep:p.ep,t0:s.t};p.ep++;s.co.P1={st:'Empty',ep:p.ep};if(p.tx)this.abortTx(p,'nova instância chamou initTransactions()');p.hung=false;
+   ev(`Nova instância de P1: época ${p.ep}. A instância antiga (época ${p.ep-1}) vira zumbi`,'warn')}
+  this.dirty=1},
+ reset(){this.s={t:0,log:[],tid:0,pr:[{nm:'P1',col:KC[0],ep:0,tx:null,hung:false,carry:0,fact:1},{nm:'P2',col:KC[1],ep:0,tx:null,hung:false,carry:0,fact:.7}],co:{P1:{st:'Empty',ep:0},P2:{st:'Empty',ep:0}},cons:[{pos:0,got:[],junk:0,n:0},{pos:0,got:[],junk:0,n:0}],com:0,abt:0,mk:[],zombie:null,pt:[]}},
+ lso(){const i=this.s.log.findIndex(e=>e.st==='open');return i<0?this.s.log.length:i},
+ abortTx(p,why){const s=this.s,tx=p.tx;if(!tx)return;s.co[p.nm]={st:'PrepareAbort',ep:p.ep};s.mk.push({p,tx,kind:'A',at:s.t+300});p.tx=null;ev(`Transação #${tx.id} de ${p.nm} abortada: ${why}`,'bad')},
+ step(dt){const s=this.s,c=this.c;s.t+=dt;const t=s.t,on=c['transactional.id'];
+  s.mk=s.mk.filter(k=>{if(t<k.at)return true;s.log.push({pr:k.p.nm,tx:k.tx.id,k:k.kind,st:'mark'});for(const e of s.log)if(e.tx===k.tx.id&&e.k==='d')e.st=k.kind==='C'?'com':'abt';
+   if(k.kind==='C')s.com++;else s.abt++;s.co[k.p.nm]={st:k.kind==='C'?'CompleteCommit':'CompleteAbort',ep:k.p.ep};k.p.ending=false;return false});
+  s.pr.forEach((p,pi)=>{if(pi===1&&!c.p2)return;
+   if(p.tx&&on&&t-p.tx.t0>c['transaction.timeout.ms']){p.ep++;this.abortTx(p,`transaction.timeout.ms (${fMs(c['transaction.timeout.ms'])}) expirou; época sobe para ${p.ep}`);return}
+   if(p.hung||p.ending)return;p.carry+=c.rate*p.fact*dt/1000;
+   while(p.carry>=1&&!p.ending){p.carry--;
+    if(!on){s.log.push({pr:p.nm,tx:null,k:'d',st:'plain'});s.pt.push({pi,t0:t});continue}
+    if(!p.tx){p.tx={id:++s.tid,n:0,t0:t,ab:rnd()*100<c.abort};s.co[p.nm]={st:'Ongoing',ep:p.ep}}
+    s.log.push({pr:p.nm,tx:p.tx.id,k:'d',st:'open'});s.pt.push({pi,t0:t});p.tx.n++;
+    if(p.tx.n>=c.size){const tx=p.tx;p.ending=true;if(tx.ab){this.abortTx(p,'a aplicação chamou abortTransaction()');p.ending=true}else{s.co[p.nm]={st:'PrepareCommit',ep:p.ep};s.mk.push({p,tx,kind:'C',at:t+300});p.tx=null}}}});
+  if(s.zombie&&t-s.zombie.t0>1500&&!s.zombie.done){s.zombie.done=true;ev(`Zumbi de P1 (época ${s.zombie.ep}) tentou escrever: ProducerFencedException`,'bad')}
+  if(s.zombie&&t-s.zombie.t0>5000)s.zombie=null;
+  const lso=this.lso(),hw=s.log.length;
+  s.cons.forEach((cn,ci)=>{const rc=(ci?c.isoB:c.isoA)==='read_committed',lim=rc?lso:hw;cn.n+=dt/1000*12;
+   while(cn.n>=1&&cn.pos<lim){const e=s.log[cn.pos++];if(e.k!=='d')continue;if(rc&&e.st==='abt')continue;cn.n--;cn.got.push(e);if(cn.got.length>300){const o=cn.got.shift();if(o.st==='abt')cn.junk++}}if(cn.pos>=lim)cn.n=Math.min(cn.n,1)});
+  if(s.log.length>3000){const cut=1500;s.log.splice(0,cut);s.cons.forEach(cn=>cn.pos=Math.max(0,cn.pos-cut));s.base=(s.base||0)+cut}
+  s.pt=s.pt.filter(p=>t-p.t0<400)},
+ junk(cn){return cn.junk+cn.got.filter(e=>e.st==='abt').length},
+ metrics(){const s=this.s,lso=this.lso(),hw=s.log.length;return[
+  ['Transações confirmadas',fN(s.com)],['Abortadas',fN(s.abt),s.abt?'warn':''],['High watermark',fN(hw+(s.base||0))],['LSO',fN(lso+(s.base||0))],['Retidos entre LSO e HW',fN(hw-lso),hw-lso>15?'warn':''],
+  ['A: abortados lidos',fN(this.junk(s.cons[0])),this.junk(s.cons[0])?'bad':''],['B: abortados lidos',fN(this.junk(s.cons[1])),this.junk(s.cons[1])?'bad':'']]},
+ cell(g,e,x,y,cs){const col=e.pr==='P1'?KC[0]:KC[1];
+  if(e.k!=='d'){R(g,x,y,cs*.55,cs,3,e.k==='C'?C.ink:C.red);T(g,e.k,x+cs*.275,y+cs/2+.5,{a:'center',s:11,w:700,c:e.k==='C'?C.bg:'#fff'});return cs*.55}
+  if(e.st==='open'){R(g,x,y,cs,cs,4,C.panel,col,2);hatch(g,x+2,y+2,cs-4,cs-4,ha(col,.55))}
+  else if(e.st==='abt'){R(g,x,y,cs,cs,4,ca(C.mute,.35));L(g,x+3,y+cs-3,x+cs-3,y+3,C.red,2)}
+  else{R(g,x,y,cs,cs,4,col)}
+  if(e.tx!=null&&e.st!=='open')T(g,String(e.tx%100),x+cs/2,y+cs/2+.5,{a:'center',s:10.5,w:700,c:e.st==='abt'?C.ink:'#fff'});return cs},
+ draw(g,W,H){const s=this.s,c=this.c,m=16,t=s.t,on=c['transactional.id'],cs=24;
+  const pw=Math.min(230,(W-3*m)/3);
+  s.pr.forEach((p,pi)=>{const x=m+pi*(pw+12),act=pi===0||c.p2;g.globalAlpha=act?1:.35;R(g,x,14,pw,70,10,C.panel,p.hung?C.red:p.col,2);
+   T(g,`${p.nm} · época ${p.ep}`,x+12,32,{w:700,s:14,c:p.col,mw:pw-20});
+   T(g,!act?'desligado':p.hung?'TRAVADO com transação aberta':!on?'sem transações':p.tx?`transação #${p.tx.id}: ${p.tx.n}/${c.size}`:p.ending?'commit/abort em andamento':'entre transações',x+12,52,{s:13,w:600,c:p.hung?C.red:C.ink,mw:pw-20});
+   if(p.tx&&on){const f=(t-p.tx.t0)/c['transaction.timeout.ms'];meter(g,x+12,66,pw-24,7,f,f>.7?C.red:C.mute)}g.globalAlpha=1});
+  if(s.zombie){const x=m+2*(pw+12)-0;if(x+pw<=W-m){R(g,x,14,pw,70,10,ca(C.red,.12),C.red,2,[5,4]);T(g,`P1 zumbi · época ${s.zombie.ep}`,x+12,32,{w:700,s:14,c:C.red,mw:pw-20});T(g,s.zombie.done?'ProducerFencedException':'tentando escrever…',x+12,52,{s:13,w:600,c:C.red,mw:pw-20})}}
+  const cx=W-m-Math.min(250,W*.3),cw=W-m-cx;if(cx>m+2*(pw+12)+pw-1||!s.zombie){R(g,cx,14,cw,70,10,C.soft,C.line);T(g,'Coordenador de transações',cx+12,30,{w:700,s:13,mw:cw-20});
+   T(g,`P1 → ${s.co.P1.st} (ép. ${s.co.P1.ep})`,cx+12,49,{s:12.5,c:C.mute,mw:cw-20,f:'"JetBrains Mono",monospace'});if(c.p2)T(g,`P2 → ${s.co.P2.st}`,cx+12,67,{s:12.5,c:C.mute,mw:cw-20,f:'"JetBrains Mono",monospace'})}
+  const ly=150,avail=W-2*m,lso=this.lso(),hw=s.log.length;
+  let n=0,wsum=0;for(let i=s.log.length-1;i>=0;i--){const w=(s.log[i].k==='d'?cs:cs*.55)+3;if(wsum+w>avail)break;wsum+=w;n++}
+  const start=s.log.length-n;let x=m;const xs=[];
+  T(g,'Partição 0 do tópico pedidos',m,108,{w:700,s:14});
+  for(let i=start;i<s.log.length;i++){xs[i]=x;x+=this.cell(g,s.log[i],x,ly,cs)+3}xs[s.log.length]=x;
+  const mark=(o,lab,col,up)=>{const mx=(xs[o]??(o<start?m:x))-1.5;L(g,mx,ly-14,mx,ly+cs+8,col,2,[4,3]);T(g,lab,Math.min(Math.max(mx,m),W-m-60),up?ly-22:ly+cs+20,{w:700,s:13,c:col,a:mx>W-m-80?'right':'left'})};
+  mark(hw,'HW',C.ink,true);if(on&&lso<hw)mark(lso,'LSO',C.red,false);
+  for(const p of s.pt){const pr=(t-p.t0)/400,px=m+p.pi*(pw+12)+pw/2;D(g,lerp(px,x-cs/2,pr),lerp(84,ly,pr),4,s.pr[p.pi].col)}
+  ['A','B'].forEach((nm,ci)=>{const cn=s.cons[ci],iso=ci?c.isoB:c.isoA,y=ly+cs+50+ci*((H-(ly+cs+50)-12)/2),hh=(H-(ly+cs+50)-12)/2-10;
+   R(g,m,y,W-2*m,hh,10,C.soft);T(g,`Consumidor ${nm} · ${iso}`,m+12,y+18,{w:700,s:14,mw:W-2*m-200});
+   const j=this.junk(cn);T(g,j?`${j} abortado(s) entregue(s)`:'nenhum abortado entregue',W-m-12,y+18,{a:'right',s:13,w:600,c:j?C.red:C.ok});
+   const px=(xs[cn.pos]??(cn.pos<start?m:x));g.beginPath();g.moveTo(px,ly+cs+4);g.lineTo(px-6,ly+cs+14);g.lineTo(px+6,ly+cs+14);g.closePath();g.fillStyle=ci?KC[3]:KC[2];g.fill();
+   T(g,nm,px+9,ly+cs+11,{s:12,w:700,c:ci?KC[3]:KC[2]});
+   const per=Math.floor((W-2*m-24)/(cs+3)),rows=Math.max(1,Math.floor((hh-58)/(cs+4))),got=cn.got.slice(-per*rows),gy=y+32;
+   got.forEach((e,k)=>{const gx=m+12+(k%per)*(cs+3),yy=gy+Math.floor(k/per)*(cs+4);this.cell(g,e,gx,yy,cs);if(e.st==='abt')R(g,gx-2,yy-2,cs+4,cs+4,5,null,C.red,2)});
+   T(g,'registros entregues à aplicação, em ordem de leitura',m+12,y+hh-12,{s:12,c:C.mute})});
+  T(g,'Listrado: transação aberta · cheio: confirmado · cinza riscado: abortado · C/A: marcadores de commit/abort',m,132,{s:12,c:C.mute,mw:W-2*m})}
+};
+
+/* =====================================================================
+   INTERFACE
+   ===================================================================== */
+const LABS=[prod,repl,stor,cons,txn];
+const cv=$('#cv'),g=cv.getContext('2d');let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,speed=1;
+const sid=(k)=>'c-'+lab.id+'-'+k.replace(/[^a-z0-9]/gi,'-');
+const fmtV=(d,v)=>d.f?d.f(v):d.t==='b'?(v?'true':'false'):String(v);
+function load(L){const c={};for(const d of L.ctl)c[d.k]=d.v;try{const sv=JSON.parse(localStorage.getItem('kafkalab:'+L.id)||'null');if(sv)for(const d of L.ctl)if(sv[d.k]!==undefined){const v=sv[d.k]===null&&d.vals&&d.vals.includes(Infinity)?Infinity:sv[d.k];if(d.t==='r'?d.vals.includes(v):d.t==='s'?d.opts.some(o=>o[0]===v):typeof v==='boolean')c[d.k]=v}}catch(e){}return c}
+function save(){try{localStorage.setItem('kafkalab:'+lab.id,JSON.stringify(lab.c))}catch(e){}}
+function warm(){seed=7;evlog.length=0;lab.reset();let w=lab.warm;while(w>0){lab.step(20);w-=20}lab.dirty=1}
+function renderCtl(){const gs=[...new Set(lab.ctl.map(d=>d.g))];
+ $('#ctl').innerHTML=`<div class="ctop"><h3>Parâmetros</h3><button class="lnk" id="defaults" type="button">Restaurar padrões</button></div>`+gs.map(gn=>`<div class="grp">${gn}</div>`+lab.ctl.filter(d=>d.g===gn).map(d=>{const v=lab.c[d.k],id=sid(d.k),nm=d.n&&d.g==='Cenário'?d.n:`<code>${(d.n||d.k).replace(/\./g,'.<wbr>')}</code>`;
+  let inp='';if(d.t==='r')inp=`<input type="range" id="${id}" data-k="${d.k}" min="0" max="${d.vals.length-1}" step="1" value="${d.vals.indexOf(v)}" aria-label="${d.n||d.k}">`;
+  else if(d.t==='s')inp=`<div class="seg" role="group" aria-label="${d.n||d.k}">${d.opts.map(o=>`<button type="button" data-k="${d.k}" data-v="${o[0]}" aria-pressed="${o[0]===v}">${o[1]}</button>`).join('')}</div>`;
+  const head=d.t==='b'?`<div class="ch"><span class="lb">${nm}</span><button type="button" class="sw" id="${id}" data-k="${d.k}" aria-pressed="${v}">${v?'true':'false'}</button></div>`:`<div class="ch"><label ${d.t==='r'?`for="${id}"`:''} class="lb">${nm}</label>${d.t==='r'?`<output id="${id}-o">${fmtV(d,v)}</output>`:''}</div>`;
+  return `<div>${head}${inp}${d.h?`<p class="help">${d.h}</p>`:''}</div>`}).join('')).join('');
+ $('#defaults').onclick=()=>{for(const d of lab.ctl)lab.c[d.k]=d.v;save();warm();renderAll();ev('Parâmetros restaurados para os padrões do laboratório')}}
+function setC(k,v){const d=lab.ctl.find(x=>x.k===k);lab.c[k]=v;let re=false;if(d.on)re=!!d.on.call(lab,v);if(d.reset){warm();renderAll();ev(`${k} alterado: cenário reiniciado`);}else if(re)renderCtl();
+ else{const o=document.getElementById(sid(k)+'-o');if(o)o.textContent=fmtV(d,v);if(d.t==='s')document.querySelectorAll(`.seg button[data-k="${k}"]`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v)));if(d.t==='b'){const b=document.getElementById(sid(k));b.setAttribute('aria-pressed',v);b.textContent=v?'true':'false'}}
+ save();renderProps();lab.dirty=1}
+$('#ctl').addEventListener('input',e=>{const el=e.target;if(el.type!=='range')return;const d=lab.ctl.find(x=>x.k===el.dataset.k);setC(d.k,d.vals[+el.value])});
+$('#ctl').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;const d=lab.ctl.find(x=>x.k===b.dataset.k);if(d.t==='b')setC(d.k,!lab.c[d.k]);else if(d.t==='s')setC(d.k,b.dataset.v)});
+function renderProps(){const gs=[...new Set(lab.ctl.map(d=>d.g))].filter(x=>x!=='Cenário'),H={Produtor:'# producer.properties',Broker:'# server.properties',Tópico:'# configuração do tópico (kafka-configs --alter)',Consumidor:'# consumer.properties','Consumidor A':'# consumidor A','Consumidor B':'# consumidor B'};
+ $('#props').textContent=gs.map(gn=>[H[gn]||'# '+gn,...lab.ctl.filter(d=>d.g===gn).map(d=>d.ser?d.ser(lab.c[d.k]):`${d.k}=${lab.c[d.k]}`)].join('\n')).join('\n\n')}
+function renderActs(){const a=lab.acts();$('#acts').innerHTML=`<span>Interferir na simulação</span>`+a.map(x=>`<button type="button" class="ab${x.bad?' bad':''}" data-a="${x.id}"${x.dis?' disabled':''}>${x.l}</button>`).join('');lab.dirty=0}
+$('#acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;lab.act(b.dataset.a);renderActs()});
+function renderAll(){$('#ltitle').textContent=lab.title;$('#watch').innerHTML=lab.watch.map(w=>`<li>${w}</li>`).join('');$('#cap').textContent=lab.cap;renderCtl();renderProps();renderActs();
+ document.querySelectorAll('#tabs a').forEach(a=>a.toggleAttribute('aria-current',false));const cur=document.querySelector(`#tabs a[href="#${lab.id}"]`);if(cur)cur.setAttribute('aria-current','page');updUi()}
+function mount(id){const L=LABS.find(x=>x.id===id)||LABS[0];lab=L;if(!L.c)L.c=load(L);warm();renderAll();cv.setAttribute('aria-label','Animação: '+L.title)}
+$('#tabs').innerHTML=LABS.map(L=>`<a href="#${L.id}">${L.tab}<small>${L.sub}</small></a>`).join('');
+const SP=[.05,.1,.25,.5,1,2,4];try{const v=+localStorage.getItem('kafkalab:speed');if(SP.includes(v))speed=v}catch(e){}
+$('#speed').innerHTML=SP.map(v=>`<button type="button" data-s="${v}" aria-pressed="${v===speed}">${String(v).replace('.',',')}×</button>`).join('');
+$('#speed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;speed=+b.dataset.s;try{localStorage.setItem('kafkalab:speed',speed)}catch(e){}$('#speed').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));updUi()});
+$('#stepb').onclick=()=>{playing=false;setPlay();let sim=500*lab.ts*speed;while(sim>0){const d=Math.min(sim,20);lab.step(d);sim-=d}updUi()};
+const playBtn=$('#play');const setPlay=()=>{playBtn.textContent=playing?'Pausar':'Continuar';playBtn.classList.toggle('on',!playing)};setPlay();
+playBtn.onclick=()=>{playing=!playing;setPlay()};
+$('#reset').onclick=()=>{warm();renderActs();ev('Cenário reiniciado')};
+$('#copy').onclick=async()=>{const b=$('#copy');try{await navigator.clipboard.writeText($('#props').textContent);b.textContent='Copiado'}catch(e){b.textContent='Selecione e copie'}setTimeout(()=>b.textContent='Copiar',1600)};
+let logSig='';
+function updUi(){$('#metrics').innerHTML=lab.metrics().map(([l,v,k])=>`<div class="m ${k||''}"><b>${v}</b><span>${l}</span></div>`).join('');
+ $('#clock').textContent=`t = ${fN(lab.s.t/1000)} s · 1 s real = ${fMs(Math.round(lab.ts*speed*10000)/10)} simulados${playing?'':' · pausado'}`;
+ const sig=evlog.length+':'+(evlog[0]&&evlog[0].t);if(sig!==logSig){logSig=sig;$('#log').innerHTML=evlog.slice(0,40).map(e=>`<li class="${e.kind}"><time>${fN(e.t/1000)} s</time><span>${e.msg}</span></li>`).join('')}
+ if(lab.dirty)renderActs()}
+const fig=cv.parentElement;let W=0,Hh=0;
+const ro=new ResizeObserver(()=>{const dpr=window.devicePixelRatio||1;W=fig.clientWidth;Hh=fig.clientHeight;cv.width=Math.round(W*dpr);cv.height=Math.round(Hh*dpr);g.setTransform(dpr,0,0,dpr,0,0)});ro.observe(fig);
+let last=performance.now(),lastUi=0;
+function frame(now){const dt=Math.min(60,now-last);last=now;
+ if(playing&&lab){let sim=dt*lab.ts*speed;while(sim>0){const d=Math.min(sim,20);lab.step(d);sim-=d}}
+ if(lab&&W){g.clearRect(0,0,W,Hh);try{lab.draw(g,W,Hh)}catch(e){console.error(e)}}
+ if(now-lastUi>250){lastUi=now;if(lab)updUi()}
+ requestAnimationFrame(frame)}
+addEventListener('hashchange',()=>mount(location.hash.slice(1)));
+mount(location.hash.slice(1));requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
